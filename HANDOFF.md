@@ -16,11 +16,22 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
 - **Not tested at all:** display, touch, backlight, I2S sound, WiFi, the stub's chain boot, the watchdog fallback.
 - The SD card has not been written. The Pi currently still runs tonivo-rp.
 
-## Next steps
-1. Write `build/sdcard` to a card (owner says when it is in the PC; eject afterwards). Using tonivo's card replaces
-   its `kernel8.img`, so a spare card is the safer choice.
-2. Boot: expect "MiniDexed update stub" on the screen, then `./tonivo/deploy.sh status`.
-3. `./tonivo/deploy.sh`, check screen, swipes, sound, MIDI keyboard; then `./tonivo/deploy.sh install`.
+## Start here (stopped 8 Dec 2026: no SD card available)
+
+All work is committed and pushed. Nothing is waiting except hardware testing. The next step needs a card in the PC.
+
+1. **Build** (if `build/sdcard` is gone or the source changed): `./tonivo/build.sh` in Git Bash. `--libs` is only
+   needed after a fresh clone or a change of build options.
+2. **Card:** ask the owner to insert one and say which drive. A spare is safer: tonivo's own card would have its
+   `kernel8.img` replaced by the stub. It must be MBR FAT32. Formatting erases it, so ask first
+   (`../tonivo-rp/scripts/format-sd.ps1 -Drive X:`, Administrator).
+3. **Write:** copy the *contents* of `build/sdcard` to the card's root (tonivo's `write-sd.bat` copies tonivo's own
+   build, so do not use it). Then flush (`Write-VolumeCache X`), eject, and say it is safe to remove.
+4. **Boot the Pi** with the card: expect "MiniDexed update stub" on the screen after a few seconds, then
+   `./tonivo/deploy.sh status` should answer `stub build ...`.
+5. `./tonivo/deploy.sh`, check screen, swipes, sound and the MIDI keyboard; then `./tonivo/deploy.sh install`.
+
+If nothing appears: the card's `BOOT.LOG` records what the stub did. Putting tonivo's card back restores the piano.
 
 ## Check first on hardware
 - Touch accuracy and swipe direction. The built-in calibration is tonivo's 320 x 240 one stretched; if the strip is
