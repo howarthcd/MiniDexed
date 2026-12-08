@@ -54,3 +54,7 @@ Synth_Dexed
 
 # Build directories
 minidexed_*
+# tonivo/build.sh output (includes the WiFi password)
+build/
+!tonivo/stub/kernel.cpp
+!tonivo/stub/kernel.h

@@ -167,6 +167,16 @@ void CConfig::Load (void)
 	m_nST7789Rotation = m_Properties.GetNumber ("ST7789Rotation", 0);
 	m_bST7789SmallFont = m_Properties.GetNumber ("ST7789SmallFont", 0) != 0;
 
+	m_bTFTTouchEnabled = m_Properties.GetNumber ("TFTTouchEnabled", 0) != 0;
+	m_nTFTDataPin = m_Properties.GetNumber ("TFTDataPin", 24);
+	m_nTFTResetPin = m_Properties.GetNumber ("TFTResetPin", 25);
+	m_nTFTBacklightPin = m_Properties.GetNumber ("TFTBacklightPin", 22);
+	m_nTFTSPIClockKHz = m_Properties.GetNumber ("TFTSPIClockKHz", 32000);
+	m_bTFTRotate180 = m_Properties.GetNumber ("TFTRotate180", 0) != 0;
+	m_nTouchIRQPin = m_Properties.GetNumber ("TouchIRQPin", 17);
+	m_nTouchSwipePixels = m_Properties.GetNumber ("TouchSwipePixels", 40);
+	m_nTouchRepeatPixels = m_Properties.GetNumber ("TouchRepeatPixels", 80);
+
 	m_nLCDColumns = m_Properties.GetNumber ("LCDColumns", 16);
 	m_nLCDRows = m_Properties.GetNumber ("LCDRows", 2);
 
@@ -568,6 +578,51 @@ bool CConfig::GetST7789SmallFont (void) const
 {
 	return m_bST7789SmallFont;
 }
+bool CConfig::GetTFTTouchEnabled (void) const
+{
+	return m_bTFTTouchEnabled;
+}
+
+unsigned CConfig::GetTFTDataPin (void) const
+{
+	return m_nTFTDataPin;
+}
+
+unsigned CConfig::GetTFTResetPin (void) const
+{
+	return m_nTFTResetPin;
+}
+
+unsigned CConfig::GetTFTBacklightPin (void) const
+{
+	return m_nTFTBacklightPin;
+}
+
+unsigned CConfig::GetTFTSPIClockKHz (void) const
+{
+	return m_nTFTSPIClockKHz;
+}
+
+bool CConfig::GetTFTRotate180 (void) const
+{
+	return m_bTFTRotate180;
+}
+
+unsigned CConfig::GetTouchIRQPin (void) const
+{
+	return m_nTouchIRQPin;
+}
+
+unsigned CConfig::GetTouchSwipePixels (void) const
+{
+	return m_nTouchSwipePixels;
+}
+
+unsigned CConfig::GetTouchRepeatPixels (void) const
+{
+	return m_nTouchRepeatPixels;
+}
+
 unsigned CConfig::GetLCDColumns (void) const
 {
 	return m_nLCDColumns;

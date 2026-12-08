@@ -66,6 +66,8 @@ public:
 
 	void Process (bool bPlugAndPlayUpdated);
 
+	bool IsNetworkReady (void) const	{ return m_bNetworkReady; }
+
 #ifdef ARM_ALLOW_MULTI_CORE
 	void Run (unsigned nCore);
 #endif

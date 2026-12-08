@@ -18,6 +18,9 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "kernel.h"
+#ifdef TONIVO_HUB_POLLING
+#include <circle/usb/usbstandardhub.h>
+#endif
 #include <circle/logger.h>
 #include <circle/synchronize.h>
 #include <circle/gpiopin.h>
@@ -56,6 +59,8 @@ bool CKernel::Initialize (void)
 	{
 		return FALSE;
 	}
+
+	m_BootGuard.StartFeeding ();
 
 	mLogger.RegisterPanicHandler (PanicHandler);
 
@@ -158,9 +163,21 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 
 	while (42 == 42)
 	{
+#ifdef TONIVO_HUB_POLLING
+		// the Pi 3 hub's status interrupt does not work here: read one port every 100 ms instead
+		// (needs tonivo/patches/circle-usb-hub-polling.patch)
+		static unsigned s_nLastHubPoll = 0;
+		if (!m_Config.GetUSBGadgetMode () && CTimer::GetClockTicks () - s_nLastHubPoll >= 100000)
+		{
+			s_nLastHubPoll = CTimer::GetClockTicks ();
+			CUSBStandardHub::PollAllHubs ();
+		}
+#endif
 		boolean bUpdated = m_pUSB->UpdatePlugAndPlay ();
 
 		m_pDexed->Process(bUpdated);
+
+		m_BootGuard.Poll (m_pDexed->IsNetworkReady ());
 
 		if (mbScreenAvailable)
 		{

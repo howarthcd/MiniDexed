@@ -1,0 +1,167 @@
+diff --git a/include/circle/usb/usbstandardhub.h b/include/circle/usb/usbstandardhub.h
+index 33a07337..a25b8ae5 100644
+--- a/include/circle/usb/usbstandardhub.h
++++ b/include/circle/usb/usbstandardhub.h
+@@ -43,6 +43,12 @@ public:
+ 
+ 	boolean DisablePort (unsigned nPortIndex);	// nPortIndex is 0-based
+ 
++	// Tonivo-Pi: the hub's interrupt polling fails with a frame overrun on this system, so
++	// plug/unplug is detected by reading one hub port per call instead (call this often,
++	// from the same context as UpdatePlugAndPlay()).
++	static void PollAllHubs (void);
++	void PollNextPort (void);
++
+ #if RASPPI >= 4
+ 	const TUSBHubInfo *GetHubInfo (void) const;
+ #endif
+@@ -54,6 +60,7 @@ private:
+ 	void CompletionRoutine (CUSBRequest *pURB);
+ 	static void CompletionStub (CUSBRequest *pURB, void *pParam, void *pContext);
+ 	void HandlePortStatusChange (void);
++	void HandleStatusBitmap (u16 usStatusBitmap, boolean bRestart);
+ 	friend class CUSBHostController;
+ 
+ private:
+@@ -74,6 +81,10 @@ private:
+ 
+ 	unsigned m_nDeviceNumber;
+ 	static CNumberPool s_DeviceNumberPool;
++
++	unsigned m_nPollPort;				// Tonivo-Pi: next port (0-based) to poll
++	static CUSBStandardHub *s_pHubs[8];		// Tonivo-Pi: all hubs, for PollAllHubs()
++	static unsigned s_nPollHub;
+ };
+ 
+ #endif
+diff --git a/lib/usb/usbstandardhub.cpp b/lib/usb/usbstandardhub.cpp
+index 8960b1c1..349fc009 100644
+--- a/lib/usb/usbstandardhub.cpp
++++ b/lib/usb/usbstandardhub.cpp
+@@ -28,7 +28,15 @@
+ #include <circle/macros.h>
+ #include <assert.h>
+ 
++// Tonivo-Pi: hub polling counters, read by the status page
++volatile unsigned g_UsbHubEvents = 0;		// port status changes delivered
++volatile unsigned g_UsbHubErrors = 0;		// polling requests that ended with an error (and were restarted)
++volatile unsigned g_UsbHubLastError = 0;	// last USB error code
++volatile unsigned g_UsbHubPolls = 0;		// manual port reads done by PollAllHubs()
++
+ CNumberPool CUSBStandardHub::s_DeviceNumberPool (1);
++CUSBStandardHub *CUSBStandardHub::s_pHubs[8] = {0};
++unsigned CUSBStandardHub::s_nPollHub = 0;
+ 
+ static const char FromHub[] = "usbhub";
+ static const char DevicePrefix[] = "uhub";
+@@ -44,6 +52,7 @@ CUSBStandardHub::CUSBStandardHub (CUSBFunction *pFunction)
+ 	, m_pHubInfo (0)
+ #endif
+ 	, m_nDeviceNumber (0)		// not assigned
++	, m_nPollPort (0)
+ {
+ 	for (unsigned nPort = 0; nPort < USB_HUB_MAX_PORTS; nPort++)
+ 	{
+@@ -51,10 +60,27 @@ CUSBStandardHub::CUSBStandardHub (CUSBFunction *pFunction)
+ 		m_pStatus[nPort] = 0;
+ 		m_bPortConfigured[nPort] = FALSE;
+ 	}
++
++	for (unsigned i = 0; i < 8; i++)		// Tonivo-Pi: register for PollAllHubs()
++	{
++		if (s_pHubs[i] == 0)
++		{
++			s_pHubs[i] = this;
++			break;
++		}
++	}
+ }
+ 
+ CUSBStandardHub::~CUSBStandardHub (void)
+ {
++	for (unsigned i = 0; i < 8; i++)		// Tonivo-Pi: unregister
++	{
++		if (s_pHubs[i] == this)
++		{
++			s_pHubs[i] = 0;
++		}
++	}
++
+ 	if (m_nDeviceNumber != 0)
+ 	{
+ 		CDeviceNameService::Get ()->RemoveDevice (DevicePrefix, m_nDeviceNumber, FALSE);
+@@ -506,14 +532,16 @@ void CUSBStandardHub::CompletionRoutine (CUSBRequest *pURB)
+ 	{
+ 		assert (pURB->GetResultLength () > 0);
+ 
++		g_UsbHubEvents++;
+ 		GetHost ()->PortStatusChanged (this);
+ 	}
+ 	else
+ 	{
+-		if (pURB->GetUSBError () == USBErrorFrameOverrun)
+-		{
+-			StartStatusChangeRequest ();
+-		}
++		// Tonivo-Pi patch: here the request fails with a frame overrun every time, and
++		// restarting it at once made a storm of thousands of retries per second without ever
++		// delivering an event. So do NOT restart; PollAllHubs() reads the ports instead.
++		g_UsbHubErrors++;
++		g_UsbHubLastError = (unsigned) pURB->GetUSBError ();
+ 	}
+ 
+ 	delete pURB;
+@@ -537,6 +565,44 @@ void CUSBStandardHub::HandlePortStatusChange (void)
+ 		usStatusBitmap |= (u16) m_pStatusChangeBuffer[1] << 8;
+ 	}
+ 
++	HandleStatusBitmap (usStatusBitmap, TRUE);
++}
++
++// Tonivo-Pi: reads one hub port per call (round robin over all hubs) and handles a change.
++void CUSBStandardHub::PollAllHubs (void)
++{
++	for (unsigned n = 0; n < 8; n++)
++	{
++		unsigned i = (s_nPollHub + n) & 7;
++		if (s_pHubs[i] != 0)
++		{
++			s_nPollHub = (i + 1) & 7;
++			s_pHubs[i]->PollNextPort ();
++			return;
++		}
++	}
++}
++
++void CUSBStandardHub::PollNextPort (void)
++{
++	if (m_nPorts == 0)
++	{
++		return;
++	}
++
++	unsigned nPort = m_nPollPort;
++	m_nPollPort = (m_nPollPort + 1) % m_nPorts;
++	if (m_pStatus[nPort] == 0)
++	{
++		return;
++	}
++
++	g_UsbHubPolls++;
++	HandleStatusBitmap ((u16) (1 << (nPort + 1)), FALSE);
++}
++
++void CUSBStandardHub::HandleStatusBitmap (u16 usStatusBitmap, boolean bRestart)
++{
+ 	//CLogger::Get ()->Write (FromHub, LogDebug, "Status change (0x%04X)",
+ 	//			(unsigned) usStatusBitmap);
+ 
+@@ -626,7 +692,7 @@ void CUSBStandardHub::HandlePortStatusChange (void)
+ 		}
+ 	}
+ 
+-	if (!StartStatusChangeRequest ())
++	if (bRestart && !StartStatusChangeRequest ())
+ 	{
+ 		CLogger::Get ()->Write (FromHub, LogError, "Cannot restart request");
+ 	}

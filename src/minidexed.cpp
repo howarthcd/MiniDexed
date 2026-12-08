@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "minidexed.h"
+#include "net/updateweb.h"
 #include <circle/logger.h>
 #include <circle/memory.h>
 #include <circle/sound/pwmsoundbasedevice.h>
@@ -2306,6 +2307,8 @@ void CMiniDexed::UpdateNetwork()
 	{
 		LOGNOTE("CMiniDexed::UpdateNetwork: Network became ready, initializing network services");
 		m_bNetworkInit = true;
+		new CUpdateWeb (m_pNet, 80);		// status and reboot (tonivo/README.md); the tasks live on
+		new CUpdateWeb (m_pNet, 8080);
 		CString IPString;
 		m_pNet->GetConfig()->GetIPAddress()->Format(&IPString);
 

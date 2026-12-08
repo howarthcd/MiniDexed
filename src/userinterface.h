@@ -23,6 +23,7 @@
 #include "config.h"
 #include "uimenu.h"
 #include "uibuttons.h"
+#include "tfttouchdevice.h"
 #include <sensor/ky040.h>
 #include <display/hd44780device.h>
 #include <display/ssd1306device.h>
@@ -66,6 +67,7 @@ private:
 	void UIButtonsEventHandler (CUIButton::BtnEvent Event);
 	static void UIButtonsEventStub (CUIButton::BtnEvent Event, void *pParam);
 	void UISetMIDIButtonChannel (unsigned uCh);
+	static void TouchEventStub (CSwipeGesture::TEvent Event, void *pParam);
 
 private:
 	CMiniDexed *m_pMiniDexed;
@@ -80,6 +82,7 @@ private:
 	CST7789Display *m_pST7789Display;
 	CST7789Device  *m_pST7789;
 	CWriteBufferDevice *m_pLCDBuffered;
+	CTFTTouchDevice *m_pTFTTouch;	// also m_pLCD when set
 	
 	CUIButtons *m_pUIButtons;
 

@@ -1,0 +1,33 @@
+# Tonivo hardware (howarthcd/tonivo-rp): Pi 3 B, MSP4021 4.0 inch touch TFT, ES9023 I2S DAC. See tonivo/README.md.
+
+SoundDevice=i2s
+LCDEnabled=1
+
+SPIBus=0
+TFTTouchEnabled=1
+TFTDataPin=24
+TFTResetPin=25
+TFTBacklightPin=22
+TouchIRQPin=17
+LCDColumns=20
+LCDRows=2
+
+# the touch strip replaces the encoder and every button (the defaults would sit on the SPI pins)
+EncoderEnabled=0
+ButtonPinPrev=0
+ButtonPinNext=0
+ButtonPinBack=0
+ButtonPinSelect=0
+ButtonPinHome=0
+ButtonPinShortcut=0
+LongPressTimeout=500
+DoubleClickTimeout=300
+
+# WiFi with tonivo-rp's address
+NetworkEnabled=1
+NetworkDHCP=0
+NetworkType=wlan
+NetworkIPAddress=192.168.1.250
+NetworkSubnetMask=255.255.255.0
+NetworkDefaultGateway=192.168.1.1
+NetworkDNSServer=192.168.1.1

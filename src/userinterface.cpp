@@ -35,6 +35,7 @@ CUserInterface::CUserInterface (CMiniDexed *pMiniDexed, CGPIOManager *pGPIOManag
 	m_pConfig (pConfig),
 	m_pLCD (0),
 	m_pLCDBuffered (0),
+	m_pTFTTouch (0),
 	m_pUIButtons (0),
 	m_pRotaryEncoder (0),
 	m_bSwitchPressed (false),
@@ -59,7 +60,39 @@ bool CUserInterface::Initialize (void)
 		unsigned i2caddr = m_pConfig->GetLCDI2CAddress ();
 		unsigned ssd1306addr = m_pConfig->GetSSD1306LCDI2CAddress ();
 		bool st7789 = m_pConfig->GetST7789Enabled ();
-		if (ssd1306addr != 0) {
+		if (m_pConfig->GetTFTTouchEnabled ())
+		{
+			if (m_pSPIMaster == nullptr)
+			{
+				LOGERR ("LCD: TFTTouchEnabled needs SPIBus=0");
+				return false;
+			}
+
+			CTFTTouchDevice::TSettings Settings;
+			Settings.nDCPin = m_pConfig->GetTFTDataPin ();
+			Settings.nResetPin = m_pConfig->GetTFTResetPin ();
+			Settings.nBacklightPin = m_pConfig->GetTFTBacklightPin ();
+			Settings.nTouchIRQPin = m_pConfig->GetTouchIRQPin ();
+			Settings.nSPIClockHz = 1000 * m_pConfig->GetTFTSPIClockKHz ();
+			Settings.bRotate180 = m_pConfig->GetTFTRotate180 ();
+			Settings.nSwipePixels = m_pConfig->GetTouchSwipePixels ();
+			Settings.nRepeatPixels = m_pConfig->GetTouchRepeatPixels ();
+			Settings.nLongPressMs = m_pConfig->GetLongPressTimeout ();
+			Settings.nDoubleTapMs = m_pConfig->GetDoubleClickTimeout ();
+
+			m_pTFTTouch = new CTFTTouchDevice (m_pSPIMaster, Settings, m_pConfig->GetLCDColumns (),
+							   m_pConfig->GetLCDRows (), TouchEventStub, this);
+			if (!m_pTFTTouch->Initialize ())
+			{
+				LOGERR ("LCD: TFT initialization failed (LCDColumns/LCDRows too large?)");
+				delete m_pTFTTouch;
+				m_pTFTTouch = nullptr;
+				return false;
+			}
+			LOGDBG ("LCD: ILI9488 with touch strip");
+			m_pLCD = m_pTFTTouch;
+		}
+		else if (ssd1306addr != 0) {
 			m_pSSD1306 = new CSSD1306Device (m_pConfig->GetSSD1306LCDWidth (), m_pConfig->GetSSD1306LCDHeight (),
 											 m_pI2CMaster, ssd1306addr,
 											 m_pConfig->GetSSD1306LCDRotate (), m_pConfig->GetSSD1306LCDMirror ());
@@ -159,6 +192,10 @@ bool CUserInterface::Initialize (void)
 		LCDWrite ("\x1B[?25l\x1B""d+");		// cursor off, autopage mode
 		LCDWrite ("MiniDexed\nLoading...");
 		m_pLCDBuffered->Update ();
+		if (m_pTFTTouch)
+		{
+			m_pTFTTouch->Flush ();		// draw the whole picture, then the backlight comes on
+		}
 
 		LOGDBG ("LCD initialized");
 	}
@@ -205,6 +242,10 @@ void CUserInterface::Process (void)
 	if (m_pLCDBuffered)
 	{
 		m_pLCDBuffered->Update ();
+	}
+	if (m_pTFTTouch)
+	{
+		m_pTFTTouch->Update ();
 	}
 	if (m_pUIButtons)
 	{
@@ -340,6 +381,21 @@ void CUserInterface::EncoderEventStub (CKY040::TEvent Event, void *pParam)
 	assert (pThis != 0);
 
 	pThis->EncoderEventHandler (Event);
+}
+
+void CUserInterface::TouchEventStub (CSwipeGesture::TEvent Event, void *pParam)
+{
+	CUserInterface *pThis = static_cast<CUserInterface *> (pParam);
+	assert (pThis != 0);
+
+	static const CUIMenu::TMenuEvent MenuEvent[] =		// in the order of CSwipeGesture::TEvent
+	{
+		CUIMenu::MenuEventStepUp, CUIMenu::MenuEventStepDown,
+		CUIMenu::MenuEventPressAndStepUp, CUIMenu::MenuEventPressAndStepDown,
+		CUIMenu::MenuEventSelect, CUIMenu::MenuEventBack, CUIMenu::MenuEventHome
+	};
+
+	pThis->m_Menu.EventHandler (MenuEvent[Event]);
 }
 
 void CUserInterface::UIButtonsEventHandler (CUIButton::BtnEvent Event)

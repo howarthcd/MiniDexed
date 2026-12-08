@@ -173,6 +173,17 @@ public:
 	unsigned GetST7789Rotation (void) const;
 	bool     GetST7789SmallFont (void) const;
 
+	// Tonivo hardware: ILI9488 480x320 with a touch strip instead of the encoder
+	bool     GetTFTTouchEnabled (void) const;
+	unsigned GetTFTDataPin (void) const;
+	unsigned GetTFTResetPin (void) const;
+	unsigned GetTFTBacklightPin (void) const;
+	unsigned GetTFTSPIClockKHz (void) const;
+	bool     GetTFTRotate180 (void) const;
+	unsigned GetTouchIRQPin (void) const;
+	unsigned GetTouchSwipePixels (void) const;
+	unsigned GetTouchRepeatPixels (void) const;
+
 	unsigned GetLCDColumns (void) const;
 	unsigned GetLCDRows (void) const;
 
@@ -326,6 +337,16 @@ private:
 	unsigned m_nST7789Height;
 	unsigned m_nST7789Rotation;
 	unsigned m_bST7789SmallFont;
+
+	bool     m_bTFTTouchEnabled;
+	unsigned m_nTFTDataPin;
+	unsigned m_nTFTResetPin;
+	unsigned m_nTFTBacklightPin;
+	unsigned m_nTFTSPIClockKHz;
+	bool     m_bTFTRotate180;
+	unsigned m_nTouchIRQPin;
+	unsigned m_nTouchSwipePixels;
+	unsigned m_nTouchRepeatPixels;
 
 	unsigned m_nLCDColumns;
 	unsigned m_nLCDRows;

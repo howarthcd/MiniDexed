@@ -29,6 +29,7 @@
 #include <circle/sched/scheduler.h>
 #include "config.h"
 #include "minidexed.h"
+#include "bootguard.h"
 
 enum TShutdownMode
 {
@@ -52,6 +53,7 @@ private:
 
 private:
 	// do not change this order
+	CBootGuard	m_BootGuard;
 	CConfig		m_Config;
 	CCPUThrottle	m_CPUThrottle;
 	CGPIOManager	m_GPIOManager;

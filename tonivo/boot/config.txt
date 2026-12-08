@@ -1,0 +1,9 @@
+# Raspberry Pi 3 B, MiniDexed on the Tonivo hardware
+# NOTE: do NOT set gpu_mem=16: this Pi then fails to boot (learned in tonivo-rp).
+arm_64bit=1
+kernel=kernel8.img
+kernel_address=0x80000
+
+disable_splash=1
+boot_delay=0
+avoid_warnings=1
