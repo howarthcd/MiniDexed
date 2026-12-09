@@ -54,7 +54,8 @@ Open `http://192.168.1.250/` (also on port 8080). No password: trusted LAN only.
 
 If the card has `SPLASH.RAW` (480 x 320, RGB565, 307200 bytes) it is shown for 2.5 s at start-up. Make it from any picture with
 `python tonivo/make_splash.py photo.jpg splash.raw --preview preview.png` (needs Pillow) and send it with
-`./tonivo/deploy.sh file splash.raw`. The picture is not in this repository: check that you may use the one you pick.
+`./tonivo/deploy.sh file splash.raw`. `python tonivo/draw_dx7.py dx7.png` draws a DX7 illustration (no photo, so no licence question) to feed to `make_splash.py`.
+The picture is not in this repository: check that you may use the one you pick.
 
 ## The SD card and WiFi updates
 
