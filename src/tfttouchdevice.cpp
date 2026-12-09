@@ -4,6 +4,7 @@
 // The panel start-up sequence, the touch read-out and the calibration file format are those of the tonivo-rp project.
 //
 #include "tfttouchdevice.h"
+#include <fatfs/ff.h>
 #include <circle/timer.h>
 #include <circle/font.h>
 #include <fatfs/ff.h>
@@ -96,6 +97,7 @@ CTFTTouchDevice::CTFTTouchDevice (CSPIMaster *pSPI, const TSettings &rSettings, 
 	m_nMs (0),
 	m_nMsRemainder (0),
 	m_bPressed (FALSE),
+	m_bSplashShown (FALSE),
 	m_bInject (FALSE),
 	m_nInjectX (0), m_nInjectY (0), m_nInjectDx (0), m_nInjectMs (0), m_nInjectStart (0),
 	m_bInjectStarted (FALSE),
@@ -230,11 +232,78 @@ void CTFTTouchDevice::Update (void)
 	DrawNext ();
 }
 
+// Shows the splash picture from the card, if there is one. FALSE (and nothing drawn) if there is not.
+boolean CTFTTouchDevice::ShowSplash (void)
+{
+	static u8 s_Raw[Width * 8 * 2];
+	FIL File;
+	if (f_open (&File, "SD:/splash.raw", FA_READ) != FR_OK)
+	{
+		return FALSE;
+	}
+	if (f_size (&File) != (FSIZE_t) Width * Height * 2)
+	{
+		f_close (&File);
+		return FALSE;
+	}
+
+	for (unsigned nLine = 0; nLine < Height; nLine += 8)
+	{
+		UINT nRead = 0;
+		if (f_read (&File, s_Raw, sizeof s_Raw, &nRead) != FR_OK || nRead != sizeof s_Raw)
+		{
+			f_close (&File);
+			return nLine > 0;
+		}
+		for (unsigned i = 0; i < Width * 8; i++)
+		{
+			u16 v = (u16) ((s_Raw[2 * i] << 8) | s_Raw[2 * i + 1]);
+			s_Buffer[3 * i] = (u8) ((v >> 11) << 3);
+			s_Buffer[3 * i + 1] = (u8) (((v >> 5) & 63) << 2);
+			s_Buffer[3 * i + 2] = (u8) ((v & 31) << 3);
+			s_Frame[nLine * Width + i] = v;
+		}
+		SetWindow (0, nLine, Width, 8);
+		m_pSPI->Write (0, s_Buffer, Width * 8 * 3);
+	}
+	f_close (&File);
+	return TRUE;
+}
+
 void CTFTTouchDevice::Flush (void)
 {
 	if (!m_bReady)
 	{
 		return;
+	}
+
+	if (!m_bSplashShown)				// once, at the first picture: the splash, then the menu
+	{
+		m_bSplashShown = TRUE;
+		m_pSPI->SetClock (m_Settings.nSPIClockHz);
+		if (ShowSplash ())
+		{
+			if (m_Settings.nBacklightPin != 0)
+			{
+				m_Backlight.SetMode (GPIOModeOutput);
+				m_Backlight.Write (LOW);	// on
+			}
+			CTimer::SimpleMsDelay (2500);
+
+			static const TColor Black = { 0, 0, 0 };
+			Fill (0, 0, Width, Height, Black);
+			if (m_Settings.nTouchIRQPin != 0)
+			{
+				DrawStrip ();
+			}
+			for (unsigned y = 0; y < CHAR_MAX_ROWS; y++)
+			{
+				for (unsigned x = 0; x < CHAR_MAX_COLUMNS; x++)
+				{
+					m_Drawn[y][x] = ' ';
+				}
+			}
+		}
 	}
 
 	while (DrawNext ())

@@ -50,6 +50,12 @@ Open `http://192.168.1.250/` (also on port 8080). No password: trusted LAN only.
 - **Touch and screen:** swipe distance, repeat distance, hold and double-tap times, rotate 180. **Save** writes
   `minidexed.ini` (the rest of the file is kept); **Restart** applies it.
 
+## Boot splash
+
+If the card has `SPLASH.RAW` (480 x 320, RGB565, 307200 bytes) it is shown for 2.5 s at start-up. Make it from any picture with
+`python tonivo/make_splash.py photo.jpg splash.raw --preview preview.png` (needs Pillow) and send it with
+`./tonivo/deploy.sh file splash.raw`. The picture is not in this repository: check that you may use the one you pick.
+
 ## The SD card and WiFi updates
 
 The card boots a small **stub** (`kernel8.img`). The stub starts MiniDexed (`minidexed.img`) when there is one, and

@@ -108,7 +108,10 @@ private:
 
 	CSwipeGesture m_Gesture;	// touches that start in the bottom strip: swipes only (and hold-then-swipe)
 	CSwipeGesture m_TopGesture;	// touches above the strip: tap, double tap, hold; never a swipe
+	boolean ShowSplash (void);	// SD:/splash.raw, if it is there: RGB565, Width x Height, high byte first
+
 	static CTFTTouchDevice *s_pInstance;
+	boolean m_bSplashShown;
 	volatile boolean m_bInject;
 	int m_nInjectX, m_nInjectY, m_nInjectDx;
 	unsigned m_nInjectMs, m_nInjectStart;
