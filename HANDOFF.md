@@ -16,6 +16,10 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
 - `src/performance.ini` now enables TG1 only (Omni); TG2 to TG8 have MIDI channel off. Sent with `deploy.sh file`.
 - One boot after the config upload failed ("minidexed.img failed to start") and needed a power cycle
   (`deploy.sh recover`, Tapo plug); not reproduced. Watch for it.
+- Touch zones: bottom strip (from y = 256) swipes only; tap / double tap / hold work above it. Web page at
+  `http://192.168.1.250/` (see tonivo/README.md), `deploy.sh screen` takes screenshots. Installed 9 Dec 2026, build 18:31:46.
+- Twice a start failed right after switching from a running MiniDexed into the stub (uploaded trial, config upload);
+  a retry or power cycle worked. Cause unknown.
 - Not yet checked: WiFi password-less update from a cold start, long-run audio stability.
 
 ## Check first on hardware
