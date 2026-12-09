@@ -10,34 +10,37 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
 - A **stub firmware** on the SD card, then updates over **WiFi** like tonivo, **same IP 192.168.1.250**.
 - Bring over relevant Circle patches; document as you go; this handoff in the project root; push to `development`.
 
-## State: running on the Pi (9 Dec 2026)
-- SD card written, stub answers at 192.168.1.250, MiniDexed trial-booted, then installed to the card (`deploy.sh install`)
-  and confirmed on 3 of 3 repeat reboots. Owner reports the screen, swipes, sound and MIDI keyboard work.
-- `src/performance.ini` now enables TG1 only (Omni); TG2 to TG8 have MIDI channel off. Sent with `deploy.sh file`.
-- One boot after the config upload failed ("minidexed.img failed to start") and needed a power cycle
-  (`deploy.sh recover`, Tapo plug); not reproduced. Watch for it.
-- Touch zones (as installed on 9 Dec): bottom strip (from y = 256) swipes only; tap / double tap / hold above it. Web page at
-  `http://192.168.1.250/` (see tonivo/README.md), `deploy.sh screen` takes screenshots. Installed 9 Dec 2026, build 18:31:46.
-- Seen 4 times: the first start straight after the stub wrote to the card (config upload, trial after a stub session, install)
-  failed ("failed to start", Pi stays in the stub); `./tonivo/deploy.sh reboot` or a power cycle then worked. Cause unknown;
-  the stub (19:05 build) now retries once after a reset before it stays (`BootRetry`); that path has not been seen to fire yet.
-- FTP (`NetworkFTPEnabled=1`) logs in but a listing or upload resets the Pi: do not use. Voice banks go through the stub:
-  `deploy.sh voices F.syx` (files are numbered from 000001 = bank 0; the stub keeps one file per number),
-  `deploy.sh voices-delete N.syx`. On the card now: ROM1A to ROM4B as 000001 to 000008.
-- Owner saw voice Prev / Next sometimes not step (highlight shown, no change). Likely cause: one noisy XPT2046 reading
-  past the 12 px slop (often at the lift) cancelled the tap. Fixed in `src/touchui.cpp` (settled anchor, 3 readings in a
-  row to count as moved, lift grace, outlier drop, steppers act on the settled press) and `tfttouchdevice.cpp` (pen-up
-  counts double: 16 ms lift). PC tests feed noisy streams. Not yet confirmed with a finger. The voice step path itself
-  (menu -> SetTGParameter -> ProgramChange -> loadVoiceParameters) is synchronous, with no busy flag or lock.
-- Touch redesign (9 Dec 2026, uncommitted, RAM trial only, not installed): the bottom strip, hint row and tap-anywhere /
-  double-tap / hold gestures are gone. Touch now works on the controls drawn (`src/touchui.*`): back and home buttons, a
-  tappable TG badge, rows (tap only, no drag scroll), Back and Home side by side at the left with a dead gap, a wide scroller column (56 px, 48 on 240), - / + (hold repeats), the bar, segments, OK, an `< OP / Bank / Cursor >` stepper,
-  voice Prev / Next and a swipe on the voice name. Table in tonivo/README.md. Checked on the Pi in portrait (320 x 480)
-  and landscape (480 x 320, forced for one trial only) by injected touches and frame-buffer screenshots; not yet by a
-  finger or by eye on the glass, and not turned 180 degrees.
-- Testing: `/api/tap?x=&y=&dx=&dy=&ms=` injects a touch (tap, hold: ms=700, drag: dx/dy), `/api/touch?p=x,y,x,y,...&ms=`
-  a path; `deploy.sh screen` shows the result.
-- Not yet checked: WiFi password-less update from a cold start, long-run audio stability.
+## State: running on the Pi (9 Dec 2026, end of session)
+- **Installed on the card:** MiniDexed build 9 Dec 2026 23:02:40 = commit `f62e830` (pushed). Previous build kept as
+  `minidexed.bak` on the card (`./tonivo/deploy.sh rollback`). The stub on the Pi is the 19:05 build; the stub *source* has
+  since changed for the new display code but is **not deployed** (deploy with `./tonivo/deploy.sh stub` when wanted).
+- **Settings on the card:** `TFTPortrait=1` (portrait 320 x 480; the web page at `http://192.168.1.250/` has an Orientation
+  chooser that saves and restarts), TG1 only in `performance.ini` (TG2 to TG8 MIDI off).
+- **UI (src/uirender.*, uifonts.*, uiscreen.h, touchui.*):** dark DX7 colours (warm black, teal, red LED voice number, grey LCD
+  voice name), Barlow Semi Condensed (OFL, `tonivo/fonts/`), header with Back and Home side by side at the left (28 px gap),
+  TG badge, WiFi and clock (NTP, `NTPServer`, `ClockTimeZone`, `TZ.TXT`). Layout is computed from panel size and orientation
+  (MSP4021 480 x 320, MSP2807 320 x240 via `TFTPanel`). Touch acts on what is drawn: tap a row, wide scroller column,
+  - / + (hold repeats), slider, voice Prev / Next, TG badge cycles the tone generator. Table in tonivo/README.md.
+  A full resend follows every screen change (repairs stray pixels). Preview tool: `python -I test/ui_preview.py <dir>`.
+- **Voice banks on the card (`sysex/voice`):** ROM1A to ROM4B = 000001 to 000008, Yamaha VRC101b to VRC112b = 000009 to
+  000031 (31 banks; downloaded from yamahablackboxes.com as in `getsysex.sh`; not in the repo). Files are numbered from
+  1 = bank 0. Add with `deploy.sh voices F.syx`, remove with `deploy.sh voices-delete N.syx` (the stub keeps one file per number).
+- **Splash:** `SPLASH.RAW` on the card is the drawn DX7 (480 x 320); it is ignored in portrait. Make a portrait one with
+  `tonivo/draw_dx7.py` + `tonivo/make_splash.py` and name it `splash_320x480.raw` (not done yet).
+- **Known problems:**
+  - The first start right after the stub wrote to the card sometimes fails ("failed to start", Pi stays in the stub);
+    `deploy.sh reboot`, a retry or `deploy.sh recover` (Tapo plug) works. The stub now retries once by itself (`BootRetry`);
+    that path has never been seen to fire. RAM trials are not covered by the retry.
+  - FTP (`NetworkFTPEnabled=1`) logs in but a listing or upload resets the Pi: do not use it.
+  - The owner once saw stray pixels on the glass that were not in the screenshot (screenshots are a copy of what was sent):
+    probably the SPI link; the refresh pass was the answer; not confirmed.
+  - Voice Prev / Next sometimes did not step: noisy XPT2046 readings cancelled the tap. Fixed in `src/touchui.cpp` and
+    `tfttouchdevice.cpp`; not yet confirmed with a finger.
+- **Not verified:** a real finger on the new touch UI, 180 degree rotation, landscape and the small panel on the glass
+  (landscape was driven with injected touches for one trial), audio / MIDI timing with the new drawing, long-run stability.
+- **Testing:** `/api/tap?x=&y=&dx=&dy=&ms=` injects a touch (ms=700 hold), `/api/touch?p=x,y,x,y,...&ms=` a path,
+  `./tonivo/deploy.sh screen` takes a screenshot (what was sent, not the glass), `/api/state` shows the TGs.
+  Gesture and touch tests: `g++ -Isrc test/swipegesture_test.cpp src/swipegesture.cpp` and `test/touchui_test.cpp`.
 
 ## Check first on hardware
 - Touch accuracy and swipe direction. The built-in calibration is tonivo's 320 x 240 one stretched; if the strip is
@@ -51,9 +54,9 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
 - `src/tfttouchdevice.*`: still a Circle `CCharDevice` (other displays unchanged), but it draws a graphic UI
   (`src/uirender.*`, hardware-free, previewed by `test/ui_preview.py`) from `TUIScreen` (`src/uiscreen.h`), which
   `CUIMenu::Describe` fills in at every `DisplayWrite`. Sends only changed rectangles (at most 2048 px per main-loop pass).
-  Panel, orientation: `TFTPanel`, `TFTPortrait`, `TFTRotate180`. Clock: `src/clock.*` (from tonivo-rp). Trial of 9 Dec
-  (UI redesign, uncommitted): landscape and portrait checked by screenshots; portrait not seen on the glass, touch in
-  portrait (calibration rotation) not tried by hand. `src/touchui.*` turns touches on the zones `CUIRender` lists
+  Panel, orientation: `TFTPanel`, `TFTPortrait`, `TFTRotate180`. Clock: `src/clock.*` (from tonivo-rp). Committed
+  9 Dec (`f62e830`): landscape and portrait checked by screenshots; touch in portrait (calibration rotation) not tried
+  by hand. `src/touchui.*` turns touches on the zones `CUIRender` lists
   (`TUILayout`) into the encoder's events (no hardware; `test/touchui_test.cpp`); `src/swipegesture.*` is now only
   the event names and the old strip rules. `Describe` also says what the touch screen may offer (back, home, how the TG
   badge cycles, OK, the press-and-step label).
@@ -73,5 +76,6 @@ hot-plug hang guard (in its kernel, not a patch) is not ported either.
 
 ## Open items
 - Optional look of a real LCD (backlight colour, dot-matrix font): raised with the owner, not asked for yet.
-- No voice banks or performances on the card (see `getsysex.sh`); the stub only writes files in the card's root.
+- Only the ROM and VRC voice banks are on the card (see `getsysex.sh` for more); no extra performances. The stub writes
+  voice files via `/voice`, other files only in the card's root.
 - The update server has no password (trusted LAN only), as in tonivo.
