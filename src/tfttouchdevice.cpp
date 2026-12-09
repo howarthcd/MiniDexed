@@ -53,6 +53,22 @@ boolean CTFTTouchDevice::GetLines (unsigned nFirst, unsigned nCount, u8 *pOut)
 	return TRUE;
 }
 
+boolean CTFTTouchDevice::InjectTouch (int x, int y, int nDx, unsigned nMs)
+{
+	if (s_pInstance == 0 || s_pInstance->m_bInject || nMs == 0 || nMs > 5000)
+	{
+		return FALSE;
+	}
+	CTFTTouchDevice *p = s_pInstance;
+	p->m_nInjectX = x;
+	p->m_nInjectY = y;
+	p->m_nInjectDx = nDx;
+	p->m_nInjectMs = nMs;
+	p->m_bInjectStarted = FALSE;
+	p->m_bInject = TRUE;
+	return TRUE;
+}
+
 static u16 Rgb565 (u8 r, u8 g, u8 b)
 {
 	return (u16) (((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
@@ -74,11 +90,15 @@ CTFTTouchDevice::CTFTTouchDevice (CSPIMaster *pSPI, const TSettings &rSettings, 
 	m_nDrawnState (-1),
 	m_Gesture (rSettings.nSwipePixels, rSettings.nRepeatPixels, rSettings.nLongPressMs, rSettings.nDoubleTapMs,
 		   pHandler, pParam, true),
-	m_TopGesture (NoSwipePixels, 0, rSettings.nLongPressMs, rSettings.nDoubleTapMs, pHandler, pParam),
+	m_TopGesture (NoSwipePixels, 0, rSettings.nLongPressMs, rSettings.nDoubleTapMs, pHandler, pParam, false,
+		     rSettings.nSwipePixels),
 	m_nLastPoll (0),
 	m_nMs (0),
 	m_nMsRemainder (0),
 	m_bPressed (FALSE),
+	m_bInject (FALSE),
+	m_nInjectX (0), m_nInjectY (0), m_nInjectDx (0), m_nInjectMs (0), m_nInjectStart (0),
+	m_bInjectStarted (FALSE),
 	m_bInStrip (FALSE),
 	m_nGood (0),
 	m_nBad (0)
@@ -562,6 +582,32 @@ void CTFTTouchDevice::PollTouch (void)
 	m_nMs += m_nMsRemainder / 1000;
 	m_nMsRemainder %= 1000;
 	m_nLastPoll = nTicks;
+
+	if (m_bInject)					// a touch from the web page or a script
+	{
+		if (!m_bInjectStarted)
+		{
+			m_bInjectStarted = TRUE;
+			m_nInjectStart = m_nMs;
+			m_bPressed = TRUE;
+			m_bInStrip = m_nInjectY >= (int) StripTop - STRIP_SLACK;
+		}
+		unsigned nElapsed = m_nMs - m_nInjectStart;
+		if (nElapsed < m_nInjectMs)
+		{
+			int x = m_nInjectX + m_nInjectDx * (int) nElapsed / (int) m_nInjectMs;
+			m_Gesture.Update (m_bInStrip, x, m_nMs);
+			m_TopGesture.Update (!m_bInStrip, x, m_nMs);
+			return;
+		}
+		m_bInject = FALSE;
+		m_bPressed = FALSE;
+		m_bInStrip = FALSE;
+		m_nGood = m_nBad = 0;
+		m_Gesture.Update (false, 0, m_nMs);
+		m_TopGesture.Update (false, 0, m_nMs);
+		return;
+	}
 
 	boolean bPen = m_TouchIRQ.Read () == LOW;
 	int x = 0, y = 0;

@@ -64,6 +64,14 @@ int main (void)
 		Touch (S, 100, 170, 100, 600); Wait (S, 500); Check ("swipe-only: hold and swipe", "u");
 	}
 
+	{
+		CSwipeGesture T (100000, 0, 400, 300, Handler, 0, false, 40);	// the top part of the panel
+		Touch (T, 100, 300, 250); Wait (T, 500);	Check ("top: a drag is not a tap", "");
+		Touch (T, 100, 125, 100); Wait (T, 500);	Check ("top: a wobble is a tap", "S");
+		Touch (T, 100, 300, 250, 600); Wait (T, 500);	Check ("top: a drag is not a hold", "");
+		Touch (T, 200, 200, 600); Wait (T, 500);	Check ("top: hold is back", "B");
+	}
+
 	printf ("%d failed\n", s_nFailed);
 	return s_nFailed != 0;
 }

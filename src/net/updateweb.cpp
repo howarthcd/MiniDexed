@@ -290,6 +290,14 @@ static boolean ApiContent (const char *pPath, const char *pParams, u8 *pBuffer, 
 			R.Add ("{\"ok\":false}");
 		}
 	}
+	else if (strcmp (pApi, "tap") == 0)		// /api/tap?x=&y=[&dx=][&ms=]: a touch at a pixel (hold: ms=700; swipe: dx=+-150, ms=250)
+	{
+		int nX = 0, nY = 0, nDx = 0, nMs = 60;
+		boolean bOk = GetParam (pParams, "x", &nX) && GetParam (pParams, "y", &nY);
+		GetParam (pParams, "dx", &nDx);
+		GetParam (pParams, "ms", &nMs);
+		R.Add (bOk && nMs > 0 && CTFTTouchDevice::InjectTouch (nX, nY, nDx, (unsigned) nMs) ? "{\"ok\":true}" : "{\"ok\":false}");
+	}
 	else if (strcmp (pApi, "save") == 0)
 	{
 		R.Add (s_pSynth->SavePerformance (true) ? "{\"ok\":true}" : "{\"ok\":false}");

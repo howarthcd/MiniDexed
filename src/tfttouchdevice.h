@@ -48,6 +48,10 @@ public:
 	// RGB565, high byte first, Width pixels each. Null until the display has started.
 	static boolean GetLines (unsigned nFirst, unsigned nCount, u8 *pOut);
 
+	// A touch that did not come from the panel, for testing over WiFi: a finger down at (x, y), moving nDx pixels
+	// sideways over nMs milliseconds, then lifted. FALSE if the display has not started or one is still running.
+	static boolean InjectTouch (int x, int y, int nDx, unsigned nMs);
+
 	boolean Initialize (void);	// about 350 ms; the screen stays dark until the first Flush()
 
 	void Update (void);		// call often: reads the touch panel and draws one changed piece
@@ -105,6 +109,10 @@ private:
 	CSwipeGesture m_Gesture;	// touches that start in the bottom strip: swipes only (and hold-then-swipe)
 	CSwipeGesture m_TopGesture;	// touches above the strip: tap, double tap, hold; never a swipe
 	static CTFTTouchDevice *s_pInstance;
+	volatile boolean m_bInject;
+	int m_nInjectX, m_nInjectY, m_nInjectDx;
+	unsigned m_nInjectMs, m_nInjectStart;
+	boolean m_bInjectStarted;
 	int m_Cal[6];
 	unsigned m_nLastPoll;
 	unsigned m_nMs, m_nMsRemainder;

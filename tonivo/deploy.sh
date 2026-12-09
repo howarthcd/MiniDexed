@@ -4,6 +4,8 @@
 #   ./tonivo/deploy.sh install       after that has confirmed: make it the MiniDexed on the card
 #   ./tonivo/deploy.sh stub          update the stub itself (tried from RAM first, then installed)
 #   ./tonivo/deploy.sh file F...     write settings files (minidexed.ini, performance.ini) to the card, then restart
+#   ./tonivo/deploy.sh voices F.syx...  copy DX7 voice banks to the card's sysex/voice (needs a stub that has /voice)
+#   ./tonivo/deploy.sh voices-delete N.syx...   remove bank files from the card (names only)
 #   ./tonivo/deploy.sh screen [f.png] save what the panel shows as a PNG (rebuilt from the pixels last sent)
 #   ./tonivo/deploy.sh status | reboot | rollback | log | recover
 # Address: 192.168.1.250, or TONIVO_HOST=<ip>.
@@ -80,6 +82,16 @@ case "$1" in
 		TO_STUB
 		for f in "$@"; do UPLOAD "file?name=$(basename "$f")" "$f" SAVED || exit 1; done
 		POST reboot ;;
+	voices)
+		shift; [ $# -gt 0 ] || { echo "which .syx files?" >&2; exit 1; }
+		TO_STUB
+		for f in "$@"; do UPLOAD "voice?name=$(basename "$f")" "$f" SAVED || exit 1; done
+		POST reboot ;;
+	voices-delete)
+		shift; [ $# -gt 0 ] || { echo "which file names?" >&2; exit 1; }
+		TO_STUB
+		for f in "$@"; do UPLOAD "voice-delete?name=$f" tonivo/deploy.sh DELETED || exit 1; done
+		POST reboot ;;
 	status) STATUS; echo ;;
 	reboot) POST reboot ;;
 	rollback) TO_STUB; POST rollback ;;
@@ -90,5 +102,5 @@ case "$1" in
 		for i in $(seq 1 40); do sleep 3; s=$(STATUS) && [ -n "$s" ] && { echo "$s"; exit 0; }; done
 		echo "no answer after the power cycle" >&2; exit 3 ;;
 	screen) python -I tonivo/screenshot.py "${@:2}" --host "$HOST"; exit $? ;;
-	*) sed -n 2,11p "$0"; exit 1 ;;
+	*) sed -n 2,13p "$0"; exit 1 ;;
 esac

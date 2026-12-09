@@ -39,7 +39,8 @@ public:
 public:
 	// nSwipePixels: movement for the first step; nRepeatPixels: for each further one (0 = one step per swipe)
 	CSwipeGesture (unsigned nSwipePixels, unsigned nRepeatPixels, unsigned nLongPressMs, unsigned nDoubleTapMs,
-		       THandler *pHandler, void *pParam, bool bSwipeOnly = false);
+		       THandler *pHandler, void *pParam, bool bSwipeOnly = false, unsigned nTapSlopPixels = 0);
+	// nTapSlopPixels: a touch that moves this far is neither a tap nor a hold (0 = no limit)
 	// bSwipeOnly: a touch that does not swipe gives no event (no select, back or home); hold-then-swipe still works
 
 	// Call often, finger down or not. nX is the finger's position in screen pixels (ignored when bDown is false).
@@ -60,6 +61,8 @@ private:
 	void *m_pParam;
 
 	bool m_bSwipeOnly;
+	int m_nTapSlop;
+	int m_nMaxMoved;
 	bool m_bDown;
 	bool m_bHeld;
 	unsigned m_nSteps;

@@ -141,6 +141,41 @@ static boolean FileName (const char *pParams, char *pName, unsigned nSize)
 	return n > 0 && pName[0] != '.' && !(n > 4 && strcasecmp (pName + n - 4, ".img") == 0);
 }
 
+// Removes the other bank files in sysex/voice that start with the same six digits as pKeep.
+static void RemoveSameNumber (const char *pKeep)
+{
+	for (unsigned i = 0; i < 6; i++)
+	{
+		if (pKeep[i] < '0' || pKeep[i] > '9')
+		{
+			return;
+		}
+	}
+	DIR Dir;
+	FILINFO Info;
+	if (f_opendir (&Dir, "SD:/sysex/voice") != FR_OK)
+	{
+		return;
+	}
+	char Doomed[8][64];
+	unsigned nDoomed = 0;
+	while (f_readdir (&Dir, &Info) == FR_OK && Info.fname[0] != '\0')
+	{
+		if (strncmp (Info.fname, pKeep, 6) == 0 && strcmp (Info.fname, pKeep) != 0 && nDoomed < 8 && strlen (Info.fname) < 64)
+		{
+			strcpy (Doomed[nDoomed++], Info.fname);
+		}
+	}
+	f_closedir (&Dir);
+	for (unsigned i = 0; i < nDoomed; i++)
+	{
+		char Path[96];
+		strcpy (Path, "SD:/sysex/voice/");
+		strcat (Path, Doomed[i]);
+		f_unlink (Path);
+	}
+}
+
 static void Reboot (u32 nState, u32 nImageCrc)
 {
 	TBootInfo Info = BootInfoRead ();
@@ -174,6 +209,50 @@ void CStubServer::Upload (const char *pPath, const char *pParams, CString *pRepl
 	if (!GetMultipartFormPart (&pHeader, &pData, &nLength))
 	{
 		*pReply = "REJECTED: no file";
+		return;
+	}
+
+	if (strcmp (pPath, "/voice-delete") == 0)		// remove one bank file from the card's sysex/voice folder
+	{
+		char Name[64], Path[96];
+		unsigned n = 0;
+		if (!FileName (pParams, Name, sizeof Name) || (n = strlen (Name)) < 5 || strcasecmp (Name + n - 4, ".syx") != 0)
+		{
+			*pReply = "REJECTED: use ?name=FILE.syx";
+			return;
+		}
+		strcpy (Path, "SD:/sysex/voice/");
+		strcat (Path, Name);
+		*pReply = f_unlink (Path) == FR_OK ? "DELETED" : "REJECTED: no such file";
+		return;
+	}
+
+	if (strcmp (pPath, "/voice") == 0)		// a DX7 voice bank (.syx) for the card's sysex/voice folder
+	{
+		char Name[64], Path[96];
+		unsigned n = 0;
+		if (!FileName (pParams, Name, sizeof Name) || (n = strlen (Name)) < 5 || strcasecmp (Name + n - 4, ".syx") != 0)
+		{
+			*pReply = "REJECTED: use ?name=FILE.syx (letters, digits . _ -)";
+			return;
+		}
+		if (nLength > 32768)
+		{
+			*pReply = "REJECTED: too big for a voice bank";
+			return;
+		}
+		f_mkdir ("SD:/sysex");				// both may exist already
+		f_mkdir ("SD:/sysex/voice");
+		strcpy (Path, "SD:/sysex/voice/");
+		strcat (Path, Name);
+		if (!SaveFile ("SD:/upload.new", pData, nLength))
+		{
+			*pReply = "REJECTED: writing to the card failed";
+			return;
+		}
+		f_unlink (Path);
+		RemoveSameNumber (Name);			// the bank number is the file's number: one file each
+		*pReply = f_rename ("SD:/upload.new", Path) == FR_OK ? "SAVED" : "REJECTED: rename failed";
 		return;
 	}
 
@@ -283,7 +362,7 @@ THTTPStatus CStubServer::GetContent (const char *pPath, const char *pParams, con
 		return HTTPOK;
 	}
 	else if (   strcmp (pPath, "/run") == 0 || strcmp (pPath, "/install") == 0
-		 || strcmp (pPath, "/install-stub") == 0 || strcmp (pPath, "/file") == 0)
+		 || strcmp (pPath, "/install-stub") == 0 || strcmp (pPath, "/file") == 0 || strcmp (pPath, "/voice") == 0 || strcmp (pPath, "/voice-delete") == 0)
 	{
 		Upload (pPath, pParams, &Reply);
 	}

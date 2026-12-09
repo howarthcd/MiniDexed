@@ -4,7 +4,7 @@
 #include "swipegesture.h"
 
 CSwipeGesture::CSwipeGesture (unsigned nSwipePixels, unsigned nRepeatPixels, unsigned nLongPressMs,
-			      unsigned nDoubleTapMs, THandler *pHandler, void *pParam, bool bSwipeOnly)
+			      unsigned nDoubleTapMs, THandler *pHandler, void *pParam, bool bSwipeOnly, unsigned nTapSlopPixels)
 :	m_nSwipePixels (nSwipePixels ? nSwipePixels : 1),
 	m_nRepeatPixels (nRepeatPixels),
 	m_nLongPressMs (nLongPressMs),
@@ -12,6 +12,8 @@ CSwipeGesture::CSwipeGesture (unsigned nSwipePixels, unsigned nRepeatPixels, uns
 	m_pHandler (pHandler),
 	m_pParam (pParam),
 	m_bSwipeOnly (bSwipeOnly),
+	m_nTapSlop ((int) nTapSlopPixels),
+	m_nMaxMoved (0),
 	m_bDown (false),
 	m_bHeld (false),
 	m_nSteps (0),
@@ -51,6 +53,7 @@ void CSwipeGesture::Update (bool bDown, int nX, unsigned nNowMs)
 		m_bHeld = false;
 		m_nSteps = 0;
 		m_nAnchorX = nX;
+		m_nMaxMoved = 0;
 		m_nDownAt = nNowMs;
 		m_bSecondTap = m_bTapPending && nNowMs - m_nTapAt <= m_nDoubleTapMs;
 		if (!m_bSecondTap)
@@ -64,8 +67,13 @@ void CSwipeGesture::Update (bool bDown, int nX, unsigned nNowMs)
 	{
 		int nMoved = nX - m_nAnchorX;
 		int nDistance = nMoved < 0 ? -nMoved : nMoved;
+		if (nDistance > m_nMaxMoved)
+		{
+			m_nMaxMoved = nDistance;
+		}
 
-		if (!m_bHeld && m_nSteps == 0 && nDistance < m_nSwipePixels && nNowMs - m_nDownAt >= m_nLongPressMs)
+		if (!m_bHeld && m_nSteps == 0 && nDistance < m_nSwipePixels
+		    && (m_nTapSlop == 0 || m_nMaxMoved < m_nTapSlop) && nNowMs - m_nDownAt >= m_nLongPressMs)
 		{
 			FlushTap ();
 			m_bSecondTap = false;
@@ -100,7 +108,7 @@ void CSwipeGesture::Update (bool bDown, int nX, unsigned nNowMs)
 	if (m_bDown)			// the finger lifted
 	{
 		m_bDown = false;
-		if (m_nSteps != 0 || m_bSwipeOnly)
+		if (m_nSteps != 0 || m_bSwipeOnly || (m_nTapSlop != 0 && m_nMaxMoved >= m_nTapSlop))
 		{
 			return;
 		}
