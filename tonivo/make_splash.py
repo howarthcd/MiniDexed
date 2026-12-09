@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Makes the boot splash for the panel: tonivo/make_splash.py PHOTO [out.raw] [--title MiniDexed] [--preview out.png]
+"""Makes the boot splash for the panel: tonivo/make_splash.py PHOTO [out.raw] [--title MiniDexed] [--size 480x320] [--preview out.png]
 
 The photo is scaled to the panel's width on a black 480 x 320 picture with the title under it. The output is what
 MiniDexed reads from the card as SPLASH.RAW (RGB565, high byte first, 307200 bytes). Send it with
 `./tonivo/deploy.sh file splash.raw`; the name on the card is SPLASH.RAW in any case. Without the file there is no splash.
+Other screen sizes (--size, as shown: 320x480 portrait, 320x240, 240x320) go in splash_WxH.raw on the card, which is
+used first; SPLASH.RAW is used only when its size matches the screen.
 Needs Pillow (pip install pillow). The picture itself is not part of this repository.
 """
 import argparse, sys
@@ -25,7 +27,11 @@ def main():
     ap.add_argument("out", nargs="?", default="splash.raw")
     ap.add_argument("--title", default="MiniDexed")
     ap.add_argument("--preview", help="also save the picture as a PNG")
+    ap.add_argument("--size", default="480x320", help="the screen as shown, WxH")
     a = ap.parse_args()
+    global W, H
+    W, H = (int(v) for v in a.size.lower().split("x"))
+    s = min(W, H) / 320
 
     photo = Image.open(a.photo).convert("RGB")
     bg = Image.new("RGB", photo.size, (255, 255, 255))
@@ -35,12 +41,12 @@ def main():
     ph = round(photo.height * W / photo.width)
     photo = photo.resize((W, ph), Image.LANCZOS)
     img = Image.new("RGB", (W, H), (0, 0, 0))
-    top = 36
+    top = max(0, round((H - ph - 70 * s) / 2)) if H > W else round(36 * s)
     img.paste(photo, (0, top))
     d = ImageDraw.Draw(img)
-    f = font(44)
+    f = font(round(44 * s))
     tw = d.textlength(a.title, font=f)
-    d.text(((W - tw) / 2, top + ph + 22), a.title, font=f, fill=(235, 235, 235))
+    d.text(((W - tw) / 2, top + ph + round(22 * s)), a.title, font=f, fill=(235, 235, 235))
 
     raw = bytearray()
     rgb = img.tobytes()

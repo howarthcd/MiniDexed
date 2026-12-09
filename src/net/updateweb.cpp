@@ -36,17 +36,19 @@ const opt=(a,s)=>a.map(([v,t])=>`<option value=${v}${v==s?' selected':''}>${t}</
 const chs=[[17,'off'],[16,'omni']].concat([...Array(16).keys()].map(i=>[i,'ch '+(i+1)]));
 async function ld(){S=await q('/api/state');$('st').textContent=S.status;
 $('tg').innerHTML=S.tg.map((t,i)=>`<div class=r><b>TG${i+1}</b> <select onchange=st(${i},'ch',this.value)>${opt(chs,t.ch)}</select> vol <input type=range min=0 max=127 value=${t.vol} onchange=st(${i},'vol',this.value)> <a href=# onclick="pick(${i});return false">${t.bn} / ${t.vn}</a></div>`).join('');
-$('cf').innerHTML=`swipe px <input type=number id=sw value=${S.cf.swipe}> repeat px <input type=number id=rp value=${S.cf.repeat}> hold ms <input type=number id=lg value=${S.cf.long}> double tap ms <input type=number id=db value=${S.cf.dbl}> rotate 180 <input type=checkbox id=ro ${S.cf.rot?'checked':''}>`;
+$('cf').innerHTML=`voice swipe px <input type=number id=sw value=${S.cf.swipe}> hold to repeat ms <input type=number id=lg value=${S.cf.long}><span hidden><input id=rp value=${S.cf.repeat}><input id=db value=${S.cf.dbl}></span> orientation <select id=or onchange=ori()>${opt([[0,'Landscape'],[1,'Landscape, upside down'],[2,'Portrait'],[3,'Portrait, upside down']],S.cf.port*2+S.cf.rot)}</select>`;
 const p=await q('/api/perfs');$('pf').innerHTML=opt(p.p.map((n,i)=>[i,n]),p.cur)}
 const st=(i,p,v)=>q(`/api/set?tg=${i}&p=${p}&v=${v}`).then(ld);
 async function pick(i){if(!B)B=(await q('/api/banks')).b;const t=S.tg[i];
 $('pk').innerHTML=`<div class=r>TG${i+1} voice: <select id=pb>${opt(B,t.bank)}</select> <select id=pv></select></div>`;
 $('pb').onchange=()=>pv(i,t.prog);$('pv').onchange=()=>st(i,'prog',$('pv').value).then(()=>$('pk').innerHTML='');pv(i,t.prog)}
 async function pv(i,pg){const b=$('pb').value;await st(i,'bank',b);const v=(await q('/api/voices?bank='+b)).v;$('pv').innerHTML=opt(v.map((n,k)=>[k,n]),pg)}
-function sv(){q(`/api/ini?swipe=${$('sw').value}&repeat=${$('rp').value}&long=${$('lg').value}&dbl=${$('db').value}&rot=${$('ro').checked?1:0}`).then(m=>msg(m.ok?'Saved. Restart to apply.':'Could not write minidexed.ini'))}
-async function shot(){const c=$('cv').getContext('2d'),d=c.createImageData(480,16);
-for(let r=0;r<20;r++){for(let h=0;h<2;h++){const a=new Uint8Array(await(await fetch(`/screen?row=${r}&half=${h}`)).arrayBuffer());
-for(let k=0;k<3840;k++){const v=a[2*k]<<8|a[2*k+1],o=(h*3840+k)*4;d.data[o]=(v>>11&31)*255/31;d.data[o+1]=(v>>5&63)*255/63;d.data[o+2]=(v&31)*255/31;d.data[o+3]=255}}c.putImageData(d,0,r*16)}}
+function ori(){sv('Orientation saved. Restarting...',1)}
+function sv(t,r){q(`/api/ini?swipe=${$('sw').value}&repeat=${$('rp').value}&long=${$('lg').value}&dbl=${$('db').value}&rot=${$('or').value&1}&port=${$('or').value>>1}`).then(m=>{if(!m.ok)return msg('Could not write minidexed.ini');if(r)fetch('/reboot',{method:'POST',body:'confirm=1'});msg(t||'Saved. Restart to apply.')})}
+async function shot(){const z=await(await fetch('/screensize')).json(),W=z.w,H=z.h,n=W*8,cv=$('cv');if(!W)return;if(cv.width!=W){cv.width=W;cv.height=H}
+const c=cv.getContext('2d'),d=c.createImageData(W,16);
+for(let r=0;r<H/16;r++){for(let h=0;h<2;h++){const a=new Uint8Array(await(await fetch(`/screen?row=${r}&half=${h}`)).arrayBuffer());
+for(let k=0;k<n;k++){const v=a[2*k]<<8|a[2*k+1],o=(h*n+k)*4;d.data[o]=(v>>11&31)*255/31;d.data[o+1]=(v>>5&63)*255/63;d.data[o+2]=(v&31)*255/31;d.data[o+3]=255}}c.putImageData(d,0,r*16)}}
 ld();shot()
 </script>)PAGE";
 
@@ -261,6 +263,8 @@ static boolean ApiContent (const char *pPath, const char *pParams, u8 *pBuffer, 
 		R.Add (GetIniValue ("DoubleClickTimeout", 300));
 		R.Add (",\"rot\":");
 		R.Add (GetIniValue ("TFTRotate180", 0));
+		R.Add (",\"port\":");
+		R.Add (GetIniValue ("TFTPortrait", 0));
 		R.Add ("}}");
 	}
 	else if (strcmp (pApi, "set") == 0)
@@ -290,13 +294,44 @@ static boolean ApiContent (const char *pPath, const char *pParams, u8 *pBuffer, 
 			R.Add ("{\"ok\":false}");
 		}
 	}
-	else if (strcmp (pApi, "tap") == 0)		// /api/tap?x=&y=[&dx=][&ms=]: a touch at a pixel (hold: ms=700; swipe: dx=+-150, ms=250)
+	else if (strcmp (pApi, "tap") == 0)	// /api/tap?x=&y=[&dx=][&dy=][&ms=]: a touch at a pixel as shown (hold: ms=700; drag: dy=-150, ms=400)
 	{
-		int nX = 0, nY = 0, nDx = 0, nMs = 60;
+		int nX = 0, nY = 0, nDx = 0, nDy = 0, nMs = 60;
 		boolean bOk = GetParam (pParams, "x", &nX) && GetParam (pParams, "y", &nY);
 		GetParam (pParams, "dx", &nDx);
+		GetParam (pParams, "dy", &nDy);
 		GetParam (pParams, "ms", &nMs);
-		R.Add (bOk && nMs > 0 && CTFTTouchDevice::InjectTouch (nX, nY, nDx, (unsigned) nMs) ? "{\"ok\":true}" : "{\"ok\":false}");
+		R.Add (   bOk && nMs > 0 && CTFTTouchDevice::InjectTouch (nX, nY, nDx, nDy, (unsigned) nMs)
+		       ? "{\"ok\":true}" : "{\"ok\":false}");
+	}
+	else if (strcmp (pApi, "touch") == 0)	// /api/touch?p=x,y,x,y,...&ms=: a finger along a path (up to 16 points)
+	{
+		int XY[2 * CTFTTouchDevice::MaxInjectPoints];
+		unsigned n = 0;
+		int nMs = 300;
+		GetParam (pParams, "ms", &nMs);
+		const char *p = strstr (pParams != 0 ? pParams : "", "p=");
+		while (p != 0 && (p == pParams || p[-1] == '&') == FALSE)
+		{
+			p = strstr (p + 2, "p=");
+		}
+		if (p != 0)
+		{
+			p += 2;
+			while (n < 2 * CTFTTouchDevice::MaxInjectPoints && *p != '\0' && *p != '&')
+			{
+				char *pEnd;
+				XY[n++] = (int) strtol (p, &pEnd, 10);
+				if (pEnd == p)
+				{
+					n = 0;
+					break;
+				}
+				p = *pEnd == ',' || *pEnd == ';' ? pEnd + 1 : pEnd;
+			}
+		}
+		R.Add (   n >= 2 && n % 2 == 0 && nMs > 0
+		       && CTFTTouchDevice::InjectPath (XY, n / 2, (unsigned) nMs) ? "{\"ok\":true}" : "{\"ok\":false}");
 	}
 	else if (strcmp (pApi, "save") == 0)
 	{
@@ -352,15 +387,15 @@ static boolean ApiContent (const char *pPath, const char *pParams, u8 *pBuffer, 
 	}
 	else if (strcmp (pApi, "ini") == 0)
 	{
-		static const char *const Keys[] = { "TouchSwipePixels", "TouchRepeatPixels", "LongPressTimeout", "DoubleClickTimeout", "TFTRotate180" };
-		static const char *const Names[] = { "swipe", "repeat", "long", "dbl", "rot" };
-		int Values[5];
+		static const char *const Keys[] = { "TouchSwipePixels", "TouchRepeatPixels", "LongPressTimeout", "DoubleClickTimeout", "TFTRotate180", "TFTPortrait" };
+		static const char *const Names[] = { "swipe", "repeat", "long", "dbl", "rot", "port" };
+		int Values[6];
 		boolean bOk = TRUE;
-		for (unsigned i = 0; i < 5; i++)
+		for (unsigned i = 0; i < 6; i++)
 		{
 			bOk = bOk && GetParam (pParams, Names[i], &Values[i]) && Values[i] >= 0 && Values[i] <= 100000;
 		}
-		R.Add (bOk && SetIniValues (Keys, Values, 5) ? "{\"ok\":true}" : "{\"ok\":false}");
+		R.Add (bOk && SetIniValues (Keys, Values, 6) ? "{\"ok\":true}" : "{\"ok\":false}");
 	}
 	else
 	{
@@ -415,13 +450,18 @@ THTTPStatus CUpdateWeb::GetContent (const char *pPath, const char *pParams, cons
 			Reply = bStub ? "REBOOTING into the stub\n" : "REBOOTING\n";
 		}
 	}
+	else if (strcmp (pPath, "/screensize") == 0)
+	{
+		// the screen as shown (portrait: taller than wide), for the page and tonivo/screenshot.py; /api/tap uses these pixels
+		Reply.Format ("{\"w\":%u,\"h\":%u}", CTFTTouchDevice::GetWidth (), CTFTTouchDevice::GetHeight ());
+	}
 	else if (strcmp (pPath, "/screen") == 0)
 	{
 		// /screen?row=N&half=H: lines 8 * (2N + H) to +7 of the picture last sent, RGB565 high byte first (tools/screenshot.py)
 		const char *pRow = strstr (pParams, "row=");
 		const char *pHalf = strstr (pParams, "half=");
 		unsigned nFirst = (pRow ? (unsigned) strtoul (pRow + 4, 0, 10) * 16 : 0) + (pHalf && pHalf[5] == '1' ? 8 : 0);
-		unsigned nBytes = CTFTTouchDevice::Width * 8 * 2;
+		unsigned nBytes = CTFTTouchDevice::GetWidth () * 8 * 2;
 		if (pRow != 0 && nBytes <= *pLength && CTFTTouchDevice::GetLines (nFirst, 8, pBuffer))
 		{
 			*pLength = nBytes;

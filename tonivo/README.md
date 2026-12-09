@@ -19,24 +19,52 @@ The backlight stays off until the first picture is drawn, and goes off at a rese
 
 ## The screen and the touch zones
 
-Landscape. The menu is shown as 20 x 2 large characters. The panel has two touch zones, split at the line above
-`<< SWIPE >>` (y = 256 of 320).
+A dark theme with one accent colour, drawn by `src/uirender.*` from the parts the menu describes (`CUIMenu::Describe`):
+a header (Back, a dead gap, Home at the left; breadcrumb; tone generator badge, clock, WiFi symbol at the right; in
+portrait the breadcrumb, clock and WiFi symbol have a second line, so the buttons' row has room), then a list with a scroller, a value with its bar or choices and - / + buttons, the voice (bank:voice,
+bank name, voice name on a grey LCD) with Prev / Next, or a message. The layout follows the screen's size: 480 x 320 or
+320 x 240, landscape or portrait. Font: Barlow Semi Condensed (SIL OFL, `tonivo/fonts`), built into `src/uifonts.*` by
+`python tonivo/make_fonts.py`. Preview on a PC (g++, Pillow): `python test/ui_preview.py [folder]` renders every layout at
+every size, some with a control pressed, and each again with its touch zones outlined (`*-zones.png`).
 
-| Zone | Gesture | Does | Encoder equivalent |
+Touch works on what is drawn (`src/touchui.*`; the renderer lists each control's rectangle). Controls are at least about
+9 mm (48 px on 320-high panels, 40 px on 240); a control is drawn lit while pressed. The panel's readings are noisy, so
+the control is chosen from the median of the first three readings, a touch counts as moved only after three readings in
+a row outside, a move in the last two readings before the lift is ignored, and a single reading that jumps far is
+dropped. Buttons act when the finger lifts while still on them; the steppers (- / +, Prev / Next, `< OP >`) act as
+soon as the press settles (about 24 ms) and repeat when held. A pen-up reading counts double, so a lift of 16 ms
+separates two quick taps. The control where a touch settles keeps it to the end: a row that is dragged is no tap (a
+drag on the rows does nothing), and the scroller and the bar keep following the finger wherever it goes, without
+touching anything else. Rows end a gutter before the scroller column; no two controls overlap and the header's
+buttons are at least 24 px apart (20 on the 240 panel); the PC test checks both at all four sizes. Everything becomes the encoder's events, so the menu works as before.
+
+| Where | Gesture | Does | Encoder equivalent |
 |---|---|---|---|
-| Bottom strip (swipe only) | Swipe right / left | next / previous (longer swipe = more steps) | turn |
-| Bottom strip | Hold, then swipe | change tone generator | press and turn |
-| Upper area | Tap | select | click |
-| Upper area | Hold, then lift | back | long press |
-| Upper area | Double tap | home | double click |
+| Back button (header, far left, the wider one) | Tap | back | long press |
+| Home button (after a 28 px dead gap, 20 on 240) | Tap | main menu | double click |
+| TG badge (teal = can change) | Tap | next tone generator (wraps) | press and turn / back, turn, click |
+| List row | Tap | select that item (steps to it, then click) | turn, click |
+| Scroller (the list's right-hand column, 56 px; 48 on 240) | Drag anywhere in it / tap above or below the thumb | jump through the list / a page up or down | turn |
+| - / + buttons | Tap / hold | one step / repeat (after `LongPressTimeout`) | turn |
+| Bar | Touch or drag | the value under the finger (a few steps per poll) | turn |
+| Choices (segments) | Tap | that choice | turn |
+| OK (load, save, delete, bank) | Tap | select | click |
+| `< OP1 >`, `< Bank 1 >`, `< Cursor >` | Tap / hold | operator, performance bank, cursor | press and turn |
+| Voice: Prev / Next | Tap / hold | previous / next voice (repeats) | turn |
+| Voice name (LCD) | Swipe left / right | next / previous, one per `TouchSwipePixels` (at least 48 px) | turn |
 
-A touch belongs to the zone where it starts. In the strip a plain tap or hold does nothing. The bar at the top of the strip
-turns blue when a touch is seen and amber when it counts as a hold. A single tap acts after `DoubleClickTimeout`, once
-a second tap can no longer follow. The hint for the upper area is drawn at the top of the screen.
+Settings in `minidexed.ini` (`hwconfig/tonivo-rp.override` has the hardware's values): `TouchSwipePixels` (the voice
+swipe), `LongPressTimeout` (hold to repeat), `TFTRotate180`, `TFTSPIClockKHz`, `TFTPanel` (`MSP4021` = ILI9488 480 x 320,
+`MSP2807` = ILI9341 320 x 240), `TFTPortrait`. `TouchRepeatPixels` and `DoubleClickTimeout` no longer affect the touch
+screen. A touch calibration written by tonivo-rp (`TOUCH480.CAL`, or `TOUCH.CAL` for the 320 x 240 panel; the landscape
+map) is used if present; portrait and 180 degrees follow from it. `/screensize` gives the size as shown; touch tests over
+WiFi use screen pixels as shown (after the orientation):
+`/api/tap?x=&y=[&dx=][&dy=][&ms=]` (a tap, a hold with `ms=700`, a drag with `dx`/`dy`) and
+`/api/touch?p=x,y,x,y,...&ms=` (a finger along up to 16 points, equal time per leg; repeat the last point to hold).
 
-Settings in `minidexed.ini` (`hwconfig/tonivo-rp.override` has the hardware's values): `TouchSwipePixels`,
-`TouchRepeatPixels` (0 = one step per swipe), `LongPressTimeout`, `DoubleClickTimeout`, `TFTRotate180`,
-`TFTSPIClockKHz`. A touch calibration written by tonivo-rp (`TOUCH480.CAL` on the card) is used if present.
+The clock (header) is set by NTP once the network is up (`src/clock.*`, ported from tonivo-rp): `NTPServer`
+(default pool.ntp.org, empty = no clock) and `ClockTimeZone` (tonivo-rp's zone numbers, 0 = UK GMT/BST; a `TZ.TXT` from
+tonivo-rp on the card wins). It shows `--:--` until the first answer; after four failed tries at start-up it stays so until a restart.
 
 ## The web page
 
@@ -47,12 +75,13 @@ Open `http://192.168.1.250/` (also on port 8080). No password: trusted LAN only.
 - **Tone generators:** MIDI channel (off / 1-16 / omni) and volume per TG, applied at once; voice bank and voice
   (needs voice banks on the card); **Save as default** writes `performance.ini`.
 - **Performance:** pick one from the card's performance folder.
-- **Touch and screen:** swipe distance, repeat distance, hold and double-tap times, rotate 180. **Save** writes
+- **Touch and screen:** voice swipe distance, hold-to-repeat time, orientation. **Save** writes
   `minidexed.ini` (the rest of the file is kept); **Restart** applies it.
 
 ## Boot splash
 
-If the card has `SPLASH.RAW` (480 x 320, RGB565, 307200 bytes) it is shown for 2.5 s at start-up. Make it from any picture with
+If the card has `SPLASH.RAW` (480 x 320, RGB565, 307200 bytes) it is shown for 2.5 s at start-up; other sizes and portrait
+use `splash_WxH.raw` (as shown, e.g. `splash_320x480.raw`; `make_splash.py --size 320x480`). A file of the wrong size is ignored. Make it from any picture with
 `python tonivo/make_splash.py photo.jpg splash.raw --preview preview.png` (needs Pillow) and send it with
 `./tonivo/deploy.sh file splash.raw`. `python tonivo/draw_dx7.py dx7.png` draws a DX7 illustration (no photo, so no licence question) to feed to `make_splash.py`.
 The picture is not in this repository: check that you may use the one you pick.
@@ -99,4 +128,8 @@ password and is git-ignored. `tonivo/patches` holds the Circle patch (USB keyboa
 Voice banks: the card gets none, so only the built-in voice plays until a `sysex/` folder (see `getsysex.sh`) and
 optionally `performance/` are copied to it.
 
-Gesture test on a PC: `g++ -Isrc test/swipegesture_test.cpp src/swipegesture.cpp -o swipetest && ./swipetest`
+Touch test on a PC: `g++ -O2 -Isrc test/touchui_test.cpp src/touchui.cpp src/uirender.cpp src/uifonts.cpp -o touchuitest && ./touchuitest`
+(taps, no list drag, scroller column and capture, slider capture, segments, hold-repeat, slop, badge, no overlapping
+zones, at all four sizes). The old strip gestures
+(`src/swipegesture.*`, no longer used by the screen; its header still defines the event names):
+`g++ -Isrc test/swipegesture_test.cpp src/swipegesture.cpp -o swipetest && ./swipetest`

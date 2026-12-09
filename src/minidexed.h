@@ -247,6 +247,8 @@ public:
 
 	bool InitNetwork();
 	void UpdateNetwork();
+	// for the screen: 0 = no network configured, 1 = not connected (yet), 2 = connected
+	unsigned GetNetworkState (void) const { return !m_pConfig->GetNetworkEnabled () ? 0 : m_bNetworkReady ? 2 : 1; }
 
 private:
 	int16_t ApplyNoteLimits (int16_t pitch, unsigned nTG);	// returns < 0 to ignore note

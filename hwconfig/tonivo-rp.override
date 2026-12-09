@@ -9,6 +9,8 @@ TFTDataPin=24
 TFTResetPin=25
 TFTBacklightPin=22
 TouchIRQPin=17
+TFTPanel=MSP4021
+TFTPortrait=0
 LCDColumns=20
 LCDRows=2
 
@@ -31,3 +33,6 @@ NetworkIPAddress=192.168.1.250
 NetworkSubnetMask=255.255.255.0
 NetworkDefaultGateway=192.168.1.1
 NetworkDNSServer=192.168.1.1
+
+# the clock: UK time (GMT, BST in summer), as tonivo-rp
+ClockTimeZone=0

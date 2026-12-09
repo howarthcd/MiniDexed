@@ -173,6 +173,11 @@ void CConfig::Load (void)
 	m_nTFTBacklightPin = m_Properties.GetNumber ("TFTBacklightPin", 22);
 	m_nTFTSPIClockKHz = m_Properties.GetNumber ("TFTSPIClockKHz", 32000);
 	m_bTFTRotate180 = m_Properties.GetNumber ("TFTRotate180", 0) != 0;
+	std::string Panel = m_Properties.GetString ("TFTPanel", "MSP4021");
+	m_bTFTILI9341 = Panel == "MSP2807" || Panel == "ILI9341";
+	m_bTFTPortrait = m_Properties.GetNumber ("TFTPortrait", 0) != 0;
+	m_NTPServer = m_Properties.GetString ("NTPServer", "pool.ntp.org");
+	m_nClockTimeZone = m_Properties.GetNumber ("ClockTimeZone", 0);
 	m_nTouchIRQPin = m_Properties.GetNumber ("TouchIRQPin", 17);
 	m_nTouchSwipePixels = m_Properties.GetNumber ("TouchSwipePixels", 40);
 	m_nTouchRepeatPixels = m_Properties.GetNumber ("TouchRepeatPixels", 80);
@@ -606,6 +611,36 @@ unsigned CConfig::GetTFTSPIClockKHz (void) const
 bool CConfig::GetTFTRotate180 (void) const
 {
 	return m_bTFTRotate180;
+}
+
+bool CConfig::GetTFTILI9341 (void) const
+{
+	return m_bTFTILI9341;
+}
+
+unsigned CConfig::GetTFTPanelWidth (void) const
+{
+	return m_bTFTILI9341 ? 320 : 480;
+}
+
+unsigned CConfig::GetTFTPanelHeight (void) const
+{
+	return m_bTFTILI9341 ? 240 : 320;
+}
+
+bool CConfig::GetTFTPortrait (void) const
+{
+	return m_bTFTPortrait;
+}
+
+const char *CConfig::GetNTPServer (void) const
+{
+	return m_NTPServer.c_str ();
+}
+
+unsigned CConfig::GetClockTimeZone (void) const
+{
+	return m_nClockTimeZone;
 }
 
 unsigned CConfig::GetTouchIRQPin (void) const

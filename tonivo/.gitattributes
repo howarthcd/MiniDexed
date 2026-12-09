@@ -1,2 +1,3 @@
 # scripts, patches and boot files must stay LF, also on Windows
 * text eol=lf
+*.ttf binary

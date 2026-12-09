@@ -83,6 +83,8 @@ private:
 	CST7789Device  *m_pST7789;
 	CWriteBufferDevice *m_pLCDBuffered;
 	CTFTTouchDevice *m_pTFTTouch;	// also m_pLCD when set
+	TUIScreen m_TFTScreen;		// what the menu last wrote, in parts, for it
+	unsigned m_nStatusTicks;
 	
 	CUIButtons *m_pUIButtons;
 

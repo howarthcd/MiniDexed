@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "userinterface.h"
+#include "clock.h"
 #include "minidexed.h"
 #include <circle/logger.h>
 #include <circle/string.h>
@@ -36,6 +37,7 @@ CUserInterface::CUserInterface (CMiniDexed *pMiniDexed, CGPIOManager *pGPIOManag
 	m_pLCD (0),
 	m_pLCDBuffered (0),
 	m_pTFTTouch (0),
+	m_nStatusTicks (0),
 	m_pUIButtons (0),
 	m_pRotaryEncoder (0),
 	m_bSwitchPressed (false),
@@ -75,6 +77,10 @@ bool CUserInterface::Initialize (void)
 			Settings.nTouchIRQPin = m_pConfig->GetTouchIRQPin ();
 			Settings.nSPIClockHz = 1000 * m_pConfig->GetTFTSPIClockKHz ();
 			Settings.bRotate180 = m_pConfig->GetTFTRotate180 ();
+			Settings.bILI9341 = m_pConfig->GetTFTILI9341 ();
+			Settings.nPanelWidth = m_pConfig->GetTFTPanelWidth ();
+			Settings.nPanelHeight = m_pConfig->GetTFTPanelHeight ();
+			Settings.bPortrait = m_pConfig->GetTFTPortrait ();
 			Settings.nSwipePixels = m_pConfig->GetTouchSwipePixels ();
 			Settings.nRepeatPixels = m_pConfig->GetTouchRepeatPixels ();
 			Settings.nLongPressMs = m_pConfig->GetLongPressTimeout ();
@@ -89,7 +95,8 @@ bool CUserInterface::Initialize (void)
 				m_pTFTTouch = nullptr;
 				return false;
 			}
-			LOGDBG ("LCD: ILI9488 with touch strip");
+			LOGDBG ("LCD: %s with touch strip, %ux%u", Settings.bILI9341 ? "ILI9341" : "ILI9488",
+				CTFTTouchDevice::GetWidth (), CTFTTouchDevice::GetHeight ());
 			m_pLCD = m_pTFTTouch;
 		}
 		else if (ssd1306addr != 0) {
@@ -245,6 +252,14 @@ void CUserInterface::Process (void)
 	}
 	if (m_pTFTTouch)
 	{
+		unsigned nTicks = CTimer::Get ()->GetClockTicks ();
+		if (nTicks - m_nStatusTicks >= 500000)		// WiFi and clock for the screen, twice a second
+		{
+			m_nStatusTicks = nTicks;
+			unsigned nHour = 0, nMinute = 0;
+			boolean bClock = *m_pConfig->GetNTPServer () != '\0' && ClockLocal (&nHour, &nMinute);
+			m_pTFTTouch->SetStatus ((int) m_pMiniDexed->GetNetworkState (), bClock, nHour, nMinute);
+		}
 		m_pTFTTouch->Update ();
 	}
 	if (m_pUIButtons)
@@ -269,6 +284,24 @@ void CUserInterface::DisplayWrite (const char *pMenu, const char *pParam, const 
 	assert (pMenu);
 	assert (pParam);
 	assert (pValue);
+
+	if (m_pTFTTouch)				// the graphic screen takes the parts
+	{
+		if (m_Menu.IsHandlingEvent ())
+		{
+			m_Menu.Describe (&m_TFTScreen, pMenu, pParam, pValue, bArrowDown, bArrowUp);
+		}
+		else					// from outside the menu (the IP address once the network is up): the menu as it
+		{					// stands, with that line in the header
+			m_Menu.Describe (&m_TFTScreen, pMenu, pParam, pValue, bArrowDown, bArrowUp);
+			if (*pMenu != '\0')
+			{
+				m_TFTScreen.nCrumbs = 0;
+				m_TFTScreen.AddCrumb (pMenu);
+			}
+		}
+		m_pTFTTouch->SetScreen (m_TFTScreen);
+	}
 
 	CString Msg ("\x1B[H\E[?25l");		// cursor home and off
 

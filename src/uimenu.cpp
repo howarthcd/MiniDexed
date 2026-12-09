@@ -382,6 +382,8 @@ CUIMenu::CUIMenu (CUserInterface *pUI, CMiniDexed *pMiniDexed, CConfig *pConfig)
 
 void CUIMenu::EventHandler (TMenuEvent Event)
 {
+	m_nEventDepth++;
+
 	switch (Event)
 	{
 	case MenuEventBack:				// pop menu
@@ -447,6 +449,8 @@ void CUIMenu::EventHandler (TMenuEvent Event)
 		(*m_pParentMenu[m_nCurrentMenuItem].Handler) (this, Event);
 		break;
 	}
+
+	m_nEventDepth--;
 }
 
 void CUIMenu::MenuHandler (CUIMenu *pUIMenu, TMenuEvent Event)
@@ -2095,4 +2099,205 @@ void CUIMenu::EditMasterVolume(CUIMenu *pUIMenu, TMenuEvent Event)
     }
     // Do NOT add < or > here; let DisplayWrite handle it
     pUIMenu->m_pUI->DisplayWrite("Master Volume", "", valueStr.c_str(), true, true);
+}
+
+// ---- for graphic displays -------------------------------------------------------------------------------------------
+
+void CUIMenu::Describe (TUIScreen *pScreen, const char *pMenu, const char *pParamName, const char *pValue, bool bLeft, bool bRight)
+{
+	assert (pScreen);
+	TUIScreen &S = *pScreen;
+	S.Clear ();
+	S.bLeft = bLeft;
+	S.bRight = bRight;
+	TUIScreen::Copy (S.Value, pValue, sizeof S.Value);
+
+	// the path: level k's menu and item; the last level is the current one
+	const unsigned nDepth = m_nCurrentMenuDepth;
+	auto Parent = [&] (unsigned k) { return k < nDepth ? m_MenuStackParent[k] : m_pParentMenu; };
+	auto Item = [&] (unsigned k) { return k < nDepth ? m_nMenuStackItem[k] : m_nCurrentMenuItem; };
+	auto IsTG = [&] (unsigned k) { return Parent (k) == s_MainMenu && Parent (k)[Item (k)].MenuItem == s_TGMenu; };
+
+	for (unsigned k = 0; k <= nDepth; k++)
+	{
+		if (IsTG (k))
+		{
+			S.nTG = (int) (k < nDepth ? m_nMenuStackParameter[k] : m_nCurrentParameter);	// as TGShortcutHandler()
+		}
+	}
+
+	const TMenuItem &rCurrent = m_pParentMenu[m_nCurrentMenuItem];
+	bool bList = m_pCurrentMenu != 0;
+	for (unsigned k = 1; k <= nDepth; k++)		// not the root ("MiniDexed"), not the tone generator (the badge)
+	{
+		if (!IsTG (k) && (bList || k < nDepth))
+		{
+			S.AddCrumb (Parent (k)[Item (k)].Name);
+		}
+	}
+
+	// what the touch screen offers besides stepping
+	TMenuHandler *pHandler = rCurrent.Handler;
+	S.nTGs = m_nToneGenerators;
+	S.bBack = nDepth > 0;
+	S.bHome = m_nToneGenerators == 1 ? !(nDepth == 1 && m_pParentMenu == s_MainMenu && m_pCurrentMenu == s_TGMenu)
+					 : nDepth > 0;
+	if (S.nTG >= 0 && m_nToneGenerators > 1)
+	{
+		if (bList)
+		{
+			if (nDepth == 1 && m_pCurrentMenu == s_TGMenu)
+			{
+				S.nTGCycle = TUIScreen::TGCycleMenu;
+			}
+		}
+		else if (   pHandler == EditVoiceBankNumber || pHandler == EditProgramNumber || pHandler == EditTGParameter
+			 || pHandler == EditTGParameter2 || pHandler == EditVoiceParameter || pHandler == EditTGParameterModulation)
+		{
+			S.nTGCycle = TUIScreen::TGCyclePressStep;	// TGShortcutHandler ()
+		}
+	}
+	if (!bList)
+	{
+		if (pHandler == EditOPParameter && nDepth >= 1)		// OPShortcutHandler ()
+		{
+			snprintf (S.AltLabel, sizeof S.AltLabel, "OP%u", m_nMenuStackParameter[nDepth - 1] + 1);
+		}
+		else if (pHandler == PerformanceMenu && !m_bPerformanceDeleteMode)
+		{
+			snprintf (S.AltLabel, sizeof S.AltLabel, "Bank %u", m_nSelectedPerformanceBankID + 1);
+		}
+		else if (pHandler == InputTxt)
+		{
+			TUIScreen::Copy (S.AltLabel, "Cursor", sizeof S.AltLabel);
+		}
+		S.bOK = pHandler == PerformanceMenu || pHandler == EditPerformanceBankNumber || pHandler == InputTxt;
+	}
+
+	if (bList)
+	{
+		S.Kind = TUIScreen::KindList;
+		for (unsigned i = 0; m_pCurrentMenu[i].Name != 0 && S.nItems < TUIScreen::MaxItems; i++)
+		{
+			const TMenuItem &rItem = m_pCurrentMenu[i];
+			if (   m_pCurrentMenu == s_MainMenu && rItem.MenuItem == s_TGMenu
+			    && rItem.Parameter >= m_nToneGenerators && rItem.Parameter < CConfig::AllToneGenerators)
+			{
+				continue;			// an unused tone generator
+			}
+			if (i == m_nCurrentSelection)
+			{
+				S.nSelected = S.nItems;
+			}
+			S.bSubmenu[S.nItems] = rItem.MenuItem != 0;
+			TUIScreen::Copy (S.Items[S.nItems++], rItem.Name, TUIScreen::NameLength);
+		}
+		return;
+	}
+
+	S.Kind = TUIScreen::KindValue;
+	TUIScreen::Copy (S.Title, rCurrent.Name, sizeof S.Title);
+
+	const TParameter *pParam = 0;
+	int nValue = 0;
+	TParameter Master = {0, 127, 8, ToVolume};
+	unsigned nParam = m_nCurrentParameter;
+	if (rCurrent.Handler == EditGlobalParameter)
+	{
+		pParam = &s_GlobalParameter[nParam];
+		nValue = m_pMiniDexed->GetParameter ((CMiniDexed::TParameter) nParam);
+	}
+	else if (   (rCurrent.Handler == EditTGParameter && nDepth >= 1)
+		 || (rCurrent.Handler == EditTGParameter2 && nDepth >= 2))
+	{
+		unsigned nTG = m_nMenuStackParameter[nDepth - (rCurrent.Handler == EditTGParameter ? 1 : 2)];
+		pParam = &s_TGParameter[nParam];
+		nValue = m_pMiniDexed->GetTGParameter ((CMiniDexed::TTGParameter) nParam, nTG);
+	}
+	else if (rCurrent.Handler == EditTGParameterModulation && nDepth >= 3)
+	{
+		unsigned nTG = m_nMenuStackParameter[nDepth - 3];
+		nParam += m_nMenuStackParameter[nDepth - 1];
+		pParam = &s_TGParameter[nParam];
+		nValue = m_pMiniDexed->GetTGParameter ((CMiniDexed::TTGParameter) nParam, nTG);
+	}
+	else if (rCurrent.Handler == EditVoiceParameter && nDepth >= 2)
+	{
+		pParam = &s_VoiceParameter[nParam];
+		nValue = m_pMiniDexed->GetVoiceParameter (nParam, CMiniDexed::NoOP, m_nMenuStackParameter[nDepth - 2]);
+	}
+	else if (rCurrent.Handler == EditOPParameter && nDepth >= 3)
+	{
+		pParam = &s_OPParameter[nParam];
+		nValue = m_pMiniDexed->GetVoiceParameter (nParam, m_nMenuStackParameter[nDepth - 1], m_nMenuStackParameter[nDepth - 3]);
+	}
+	else if (rCurrent.Handler == EditMasterVolume)
+	{
+		pParam = &Master;
+		nValue = m_pMiniDexed->GetMasterVolume127 ();
+		S.nTG = -1;
+	}
+	else if (rCurrent.Handler == EditProgramNumber && nDepth >= 1 && S.nTG >= 0)
+	{
+		unsigned nTG = (unsigned) S.nTG;
+		S.Kind = TUIScreen::KindVoice;
+		int nBank = m_pMiniDexed->GetTGParameter (CMiniDexed::TGParameterVoiceBank, nTG);
+		S.nBank = (unsigned) nBank + 1;
+		S.nVoice = (unsigned) m_pMiniDexed->GetTGParameter (CMiniDexed::TGParameterProgram, nTG) + 1;
+		std::string Name = m_pMiniDexed->GetVoiceName (nTG);
+		while (!Name.empty () && Name.back () == ' ')
+		{
+			Name.pop_back ();
+		}
+		TUIScreen::Copy (S.Value, Name.c_str (), sizeof S.Value);
+		TUIScreen::Copy (S.Sub, m_pMiniDexed->GetSysExFileLoader ()->GetBankName (nBank).c_str (), sizeof S.Sub);
+		return;
+	}
+	else if (rCurrent.Handler == EditVoiceBankNumber && S.nTG >= 0)
+	{
+		int nBank = m_pMiniDexed->GetTGParameter (CMiniDexed::TGParameterVoiceBank, (unsigned) S.nTG);
+		TUIScreen::Copy (S.Value, m_pMiniDexed->GetSysExFileLoader ()->GetBankName (nBank).c_str (), sizeof S.Value);
+		snprintf (S.Sub, sizeof S.Sub, "Bank %03d", nBank + 1);
+		return;
+	}
+	else						// performances, saving, text input: as written
+	{
+		if (pParamName != 0 && *pParamName != '\0' && strcmp (pParamName, rCurrent.Name) != 0)
+		{
+			TUIScreen::Copy (S.Sub, pParamName, sizeof S.Sub);
+		}
+		if (S.Title[0] == '\0')
+		{
+			TUIScreen::Copy (S.Title, pMenu, sizeof S.Title);
+		}
+		return;
+	}
+
+	S.bRange = true;
+	S.nMin = pParam->Minimum;
+	S.nMax = pParam->Maximum;
+	S.nPos = nValue;
+	if (pParam->ToString == ToPan)
+	{
+		S.bCentred = true;
+		S.nCentre = 64;
+		int nPan = nValue - 64;
+		if (nPan == 0)
+		{
+			strcpy (S.Value, "Centre");
+		}
+		else
+		{
+			snprintf (S.Value, sizeof S.Value, "%c %d", nPan < 0 ? 'L' : 'R', nPan < 0 ? -nPan : nPan);
+		}
+	}
+	else if (pParam->ToString == ToVolume)
+	{
+		snprintf (S.Value, sizeof S.Value, "%d", nValue);
+	}
+	else if (S.nMin < 0 && S.nMax > 0)
+	{
+		S.bCentred = true;
+		S.nCentre = 0;
+	}
 }

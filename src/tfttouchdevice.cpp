@@ -1,17 +1,16 @@
 //
 // tfttouchdevice.cpp
 //
-// The panel start-up sequence, the touch read-out and the calibration file format are those of the tonivo-rp project.
+// The panels' start-up sequences, the touch read-out, the orientations and the calibration file format are those of
+// the tonivo-rp project.
 //
 #include "tfttouchdevice.h"
+#include "uirender.h"
 #include <fatfs/ff.h>
 #include <circle/timer.h>
-#include <circle/font.h>
-#include <fatfs/ff.h>
+#include <circle/util.h>
+#include <stdio.h>
 #include <assert.h>
-
-#define CURSOR_FLAG		0x100
-#define NOT_DRAWN		0xFFFF
 
 #define TOUCH_CHIP_SELECT	1
 #define TOUCH_SPI_HZ		1000000
@@ -22,57 +21,70 @@
 #define TOUCH_SAMPLES		5	// per axis; the median is used
 #define TOUCH_DOWN_READS	2	// good readings before the finger counts as down
 #define TOUCH_UP_READS		4	// bad readings before it counts as lifted
-#define STRIP_SLACK		0	// a touch may start this far above the strip
 
-// screen = (a * rawX + b * rawY + c) >> 16, for x and then y. This is tonivo-rp's default map stretched to
-// 480 x 320 landscape; SD:/TOUCH480.CAL (six numbers, as tonivo-rp writes it) replaces it.
-static const int DefaultCal[6] = { -199, -8785, 34831450, -5408, -290, 22525021 };
+// At most this many pixels go to the panel per Update() (about 1.5 ms at 32 MHz with the ILI9488's 3 bytes a pixel).
+#define SEND_PIXELS		2048
 
-// One cell or 8 full lines, three bytes a pixel (the ILI9488 takes only 18-bit colour over SPI).
-// A finger cannot travel this far: touches above the strip never count as a swipe.
-static const unsigned NoSwipePixels = 100000;
+// landscape = (a * rawX + b * rawY + c) >> 16, for x and then y, in the panel's landscape pixels: tonivo-rp's map for
+// the MSP2807 (320 x 240), and the same stretched to 480 x 320. A calibration written by tonivo-rp replaces it
+// (TOUCH480.CAL for the 480 x 320 panel, TOUCH.CAL for the 320 x 240 one; six numbers, always the landscape map).
+static const int DefaultCal320[6] = { -133, -5857, 23220967, -4056, -218, 16893766 };
+static const int DefaultCal480[6] = { -199, -8785, 34831450, -5408, -290, 22525021 };
 
-static u8 s_Buffer[CTFTTouchDevice::Width * 8 * 3] __attribute__ ((aligned (64)));
+// memory access control for each orientation: landscape, portrait, and each turned 180 degrees (BGR panels)
+static const u8 MadCtl[4] = { 0x28, 0x48, 0xE8, 0x88 };
 
-// a copy of every pixel sent (RGB565, 300 KB), for screenshots
-static u16 s_Frame[CTFTTouchDevice::Width * CTFTTouchDevice::Height];
+static const unsigned MaxWidth = 480;
+static u8 s_Buffer[MaxWidth * 8 * 3] __attribute__ ((aligned (64)));	// 8 full lines of 18-bit colour
 
 CTFTTouchDevice *CTFTTouchDevice::s_pInstance = 0;
 
+unsigned CTFTTouchDevice::GetWidth (void)
+{
+	return s_pInstance != 0 ? s_pInstance->m_nWidth : 0;
+}
+
+unsigned CTFTTouchDevice::GetHeight (void)
+{
+	return s_pInstance != 0 ? s_pInstance->m_nHeight : 0;
+}
+
 boolean CTFTTouchDevice::GetLines (unsigned nFirst, unsigned nCount, u8 *pOut)
 {
-	if (s_pInstance == 0 || nFirst >= Height || nFirst + nCount > Height)
+	CTFTTouchDevice *p = s_pInstance;
+	if (p == 0 || nFirst >= p->m_nHeight || nFirst + nCount > p->m_nHeight)
 	{
 		return FALSE;
 	}
-	for (unsigned i = 0; i < nCount * Width; i++)
+	for (unsigned i = 0; i < nCount * p->m_nWidth; i++)
 	{
-		u16 usPixel = s_Frame[nFirst * Width + i];
+		u16 usPixel = p->m_pFrame[nFirst * p->m_nWidth + i];
 		pOut[2 * i] = (u8) (usPixel >> 8);
 		pOut[2 * i + 1] = (u8) usPixel;
 	}
 	return TRUE;
 }
 
-boolean CTFTTouchDevice::InjectTouch (int x, int y, int nDx, unsigned nMs)
+boolean CTFTTouchDevice::InjectTouch (int x, int y, int nDx, int nDy, unsigned nMs)
 {
-	if (s_pInstance == 0 || s_pInstance->m_bInject || nMs == 0 || nMs > 5000)
+	int XY[4] = { x, y, x + nDx, y + nDy };
+	return InjectPath (XY, 2, nMs);
+}
+
+boolean CTFTTouchDevice::InjectPath (const int *pXY, unsigned nPoints, unsigned nMs)
+{
+	if (   s_pInstance == 0 || s_pInstance->m_bInject || nMs == 0 || nMs > 10000
+	    || nPoints == 0 || nPoints > MaxInjectPoints)
 	{
 		return FALSE;
 	}
 	CTFTTouchDevice *p = s_pInstance;
-	p->m_nInjectX = x;
-	p->m_nInjectY = y;
-	p->m_nInjectDx = nDx;
+	memcpy (p->m_InjectXY, pXY, 2 * nPoints * sizeof *pXY);
+	p->m_nInjectPoints = nPoints;
 	p->m_nInjectMs = nMs;
 	p->m_bInjectStarted = FALSE;
 	p->m_bInject = TRUE;
 	return TRUE;
-}
-
-static u16 Rgb565 (u8 r, u8 g, u8 b)
-{
-	return (u16) (((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
 }
 
 CTFTTouchDevice::CTFTTouchDevice (CSPIMaster *pSPI, const TSettings &rSettings, unsigned nColumns, unsigned nRows,
@@ -83,28 +95,40 @@ CTFTTouchDevice::CTFTTouchDevice (CSPIMaster *pSPI, const TSettings &rSettings, 
 	m_DC (rSettings.nDCPin, GPIOModeOutput),
 	m_Reset (rSettings.nResetPin, GPIOModeOutput),
 	m_bReady (FALSE),
-	m_Font (Font8x16),
-	m_nCursorX (0),
-	m_nCursorY (0),
-	m_bCursorOn (FALSE),
-	m_nScan (0),
-	m_nDrawnState (-1),
-	m_Gesture (rSettings.nSwipePixels, rSettings.nRepeatPixels, rSettings.nLongPressMs, rSettings.nDoubleTapMs,
-		   pHandler, pParam, true),
-	m_TopGesture (NoSwipePixels, 0, rSettings.nLongPressMs, rSettings.nDoubleTapMs, pHandler, pParam, false,
-		     rSettings.nSwipePixels),
+	m_pFrame (0),
+	m_pWanted (0),
+	m_bVerify (FALSE),
+	m_bInVerify (FALSE),
+	m_pDirtyFrom (0),
+	m_pDirtyTo (0),
+	m_nScanLine (0),
+	m_pRender (0),
+	m_nPendingSerial (0),
+	m_nRenderedSerial (0),
+	m_bHaveScreen (FALSE),
+	m_bRendered (FALSE),
+	m_bCharsChanged (TRUE),
+	m_Touch (pHandler, pParam),
+	m_bSplashShown (FALSE),
+	m_bInject (FALSE),
+	m_nInjectPoints (0), m_nInjectMs (0), m_nInjectStart (0),
+	m_bInjectStarted (FALSE),
 	m_nLastPoll (0),
 	m_nMs (0),
 	m_nMsRemainder (0),
 	m_bPressed (FALSE),
-	m_bSplashShown (FALSE),
-	m_bInject (FALSE),
-	m_nInjectX (0), m_nInjectY (0), m_nInjectDx (0), m_nInjectMs (0), m_nInjectStart (0),
-	m_bInjectStarted (FALSE),
-	m_bInStrip (FALSE),
 	m_nGood (0),
 	m_nBad (0)
 {
+	if (m_Settings.nPanelWidth != 320 || m_Settings.nPanelHeight != 240)
+	{
+		m_Settings.nPanelWidth = 480;			// the only other one known
+		m_Settings.nPanelHeight = 320;
+	}
+	m_nOrient = (m_Settings.bPortrait ? 1 : 0) + (m_Settings.bRotate180 ? 2 : 0);
+	m_nWidth = m_Settings.bPortrait ? m_Settings.nPanelHeight : m_Settings.nPanelWidth;
+	m_nHeight = m_Settings.bPortrait ? m_Settings.nPanelWidth : m_Settings.nPanelHeight;
+
 	// the backlight stays off (the pin an input) until the first picture is on the screen
 	if (m_Settings.nBacklightPin != 0)
 	{
@@ -117,54 +141,64 @@ CTFTTouchDevice::CTFTTouchDevice (CSPIMaster *pSPI, const TSettings &rSettings, 
 		m_TouchIRQ.SetMode (GPIOModeInputPullUp);
 	}
 
-	unsigned nColumnsWide = GetColumns () * m_Font.GetCharWidth ();
-	unsigned nRowsHigh = GetRows () * m_Font.GetCharHeight ();
-	m_nScaleX = Width / nColumnsWide;
-	if (m_nScaleX == 0)
+	memset (m_Chars, 0, sizeof m_Chars);
+	for (unsigned y = 0; y < MaxCharRows; y++)
 	{
-		m_nScaleX = 1;
+		memset (m_Chars[y], ' ', nColumns <= CHAR_MAX_COLUMNS ? nColumns : CHAR_MAX_COLUMNS);
 	}
-	m_nScaleY = StripTop / nRowsHigh;
-	if (m_nScaleY > m_nScaleX + 1)
-	{
-		m_nScaleY = m_nScaleX + 1;
-	}
-	if (m_nScaleY == 0)
-	{
-		m_nScaleY = 1;
-	}
-	m_nOriginX = nColumnsWide * m_nScaleX < Width ? (Width - nColumnsWide * m_nScaleX) / 2 : 0;
-	m_nOriginY = nRowsHigh * m_nScaleY < StripTop ? (StripTop - nRowsHigh * m_nScaleY) / 2 : 0;
+	m_Pending.Clear ();
+	m_Screen.Clear ();
+	memset (&m_Status, 0, sizeof m_Status);
+	m_RenderedStatus = m_Status;
 
-	for (unsigned y = 0; y < CHAR_MAX_ROWS; y++)
-	{
-		for (unsigned x = 0; x < CHAR_MAX_COLUMNS; x++)
-		{
-			m_Wanted[y][x] = ' ';
-			m_Drawn[y][x] = ' ';
-		}
-	}
+	const int *pCal = m_Settings.nPanelWidth == 480 ? DefaultCal480 : DefaultCal320;
 	for (unsigned i = 0; i < 6; i++)
 	{
-		m_Cal[i] = DefaultCal[i];
+		m_Cal[i] = pCal[i];
 	}
 }
 
 CTFTTouchDevice::~CTFTTouchDevice (void)
 {
 	BacklightOff ();
+	s_pInstance = 0;
+	delete m_pRender;
+	delete [] m_pFrame;
+	delete [] m_pWanted;
+	delete [] m_pDirtyFrom;
+	delete [] m_pDirtyTo;
 }
 
 boolean CTFTTouchDevice::Initialize (void)
 {
 	assert (m_pSPI != 0);
 
-	// the whole panel has to fit: at most 60 x 13 characters of 8 x 16
-	if (   GetColumns () * m_Font.GetCharWidth () > Width
-	    || GetRows () * m_Font.GetCharHeight () > StripTop)
+	if (GetColumns () > CHAR_MAX_COLUMNS || m_nWidth > MaxWidth)
 	{
 		return FALSE;
 	}
+
+	unsigned nPixels = m_nWidth * m_nHeight;
+	m_pFrame = new u16[nPixels];
+	m_pWanted = new u16[nPixels];
+	m_pDirtyFrom = new u16[m_nHeight];
+	m_pDirtyTo = new u16[m_nHeight];
+	if (m_pFrame == 0 || m_pWanted == 0 || m_pDirtyFrom == 0 || m_pDirtyTo == 0)
+	{
+		return FALSE;
+	}
+	memset (m_pFrame, 0, nPixels * sizeof (u16));
+	memset (m_pDirtyFrom, 0, m_nHeight * sizeof (u16));
+	memset (m_pDirtyTo, 0, m_nHeight * sizeof (u16));
+	m_pRender = new CUIRender (m_pWanted, m_nWidth, m_nHeight, m_Settings.nTouchIRQPin != 0);
+	if (m_pRender == 0)
+	{
+		return FALSE;
+	}
+	int nTouch = m_pRender->GetTouchSize ();		// about 9 mm
+	m_Touch.SetMetrics (nTouch / 4, (int) m_Settings.nSwipePixels > nTouch ? (int) m_Settings.nSwipePixels : nTouch,
+			    m_Settings.nLongPressMs, 110);
+	m_Touch.SetScreen (&m_Pending);			// the menu's latest, as the touches change it
 
 	LoadCalibration ();
 
@@ -177,48 +211,100 @@ boolean CTFTTouchDevice::Initialize (void)
 
 	m_pSPI->SetClock (m_Settings.nSPIClockHz);
 
-	static const u8 Gamma1[] = { 0x00, 0x03, 0x09, 0x08, 0x16, 0x0A, 0x3F, 0x78, 0x4C, 0x09, 0x0A, 0x08, 0x16, 0x1A, 0x0F };
-	static const u8 Gamma2[] = { 0x00, 0x16, 0x19, 0x03, 0x0F, 0x05, 0x32, 0x45, 0x46, 0x04, 0x0E, 0x0D, 0x35, 0x37, 0x0F };
-	static const u8 Power1[] = { 0x17, 0x15 };
-	static const u8 Power2[] = { 0x41 };
-	static const u8 Vcom[] = { 0x00, 0x12, 0x80 };
-	static const u8 PixelFormat[] = { 0x66 };		// 18 bits
-	static const u8 Interface[] = { 0x00 };
-	static const u8 FrameRate[] = { 0xA0 };
-	static const u8 Inversion[] = { 0x02 };
-	static const u8 Function[] = { 0x02, 0x02, 0x3B };
-	static const u8 EntryMode[] = { 0xC6 };
-	static const u8 Adjust3[] = { 0xA9, 0x51, 0x2C, 0x82 };
-	const u8 MadCtl[] = { (u8) (m_Settings.bRotate180 ? 0xE8 : 0x28) };	// landscape, BGR
+	const u8 Orient[] = { MadCtl[m_nOrient] };
+	if (!m_Settings.bILI9341)
+	{
+		static const u8 Gamma1[] = { 0x00, 0x03, 0x09, 0x08, 0x16, 0x0A, 0x3F, 0x78, 0x4C, 0x09, 0x0A, 0x08, 0x16, 0x1A, 0x0F };
+		static const u8 Gamma2[] = { 0x00, 0x16, 0x19, 0x03, 0x0F, 0x05, 0x32, 0x45, 0x46, 0x04, 0x0E, 0x0D, 0x35, 0x37, 0x0F };
+		static const u8 Power1[] = { 0x17, 0x15 };
+		static const u8 Power2[] = { 0x41 };
+		static const u8 Vcom[] = { 0x00, 0x12, 0x80 };
+		static const u8 PixelFormat[] = { 0x66 };		// 18 bits: its SPI mode has no 16 bits
+		static const u8 Interface[] = { 0x00 };
+		static const u8 FrameRate[] = { 0xA0 };
+		static const u8 Inversion[] = { 0x02 };
+		static const u8 Function[] = { 0x02, 0x02, 0x3B };
+		static const u8 EntryMode[] = { 0xC6 };
+		static const u8 Adjust3[] = { 0xA9, 0x51, 0x2C, 0x82 };
 
-	Command (0xE0, Gamma1, sizeof Gamma1);
-	Command (0xE1, Gamma2, sizeof Gamma2);
-	Command (0xC0, Power1, sizeof Power1);
-	Command (0xC1, Power2, sizeof Power2);
-	Command (0xC5, Vcom, sizeof Vcom);
-	Command (0x36, MadCtl, sizeof MadCtl);
-	Command (0x3A, PixelFormat, sizeof PixelFormat);
-	Command (0xB0, Interface, sizeof Interface);
-	Command (0xB1, FrameRate, sizeof FrameRate);
-	Command (0xB4, Inversion, sizeof Inversion);
-	Command (0xB6, Function, sizeof Function);
-	Command (0xB7, EntryMode, sizeof EntryMode);
-	Command (0xF7, Adjust3, sizeof Adjust3);
+		Command (0xE0, Gamma1, sizeof Gamma1);
+		Command (0xE1, Gamma2, sizeof Gamma2);
+		Command (0xC0, Power1, sizeof Power1);
+		Command (0xC1, Power2, sizeof Power2);
+		Command (0xC5, Vcom, sizeof Vcom);
+		Command (0x36, Orient, sizeof Orient);
+		Command (0x3A, PixelFormat, sizeof PixelFormat);
+		Command (0xB0, Interface, sizeof Interface);
+		Command (0xB1, FrameRate, sizeof FrameRate);
+		Command (0xB4, Inversion, sizeof Inversion);
+		Command (0xB6, Function, sizeof Function);
+		Command (0xB7, EntryMode, sizeof EntryMode);
+		Command (0xF7, Adjust3, sizeof Adjust3);
+	}
+	else						// as Circle's ILI9341 driver (and tonivo-rp)
+	{
+		static const u8 PowerB[] = { 0x00, 0x83, 0x30 };
+		static const u8 PowerSeq[] = { 0x64, 0x03, 0x12, 0x81 };
+		static const u8 TimingA[] = { 0x85, 0x01, 0x79 };
+		static const u8 PowerA[] = { 0x39, 0x2C, 0x00, 0x34, 0x02 };
+		static const u8 Pump[] = { 0x20 };
+		static const u8 TimingB[] = { 0x00, 0x00 };
+		static const u8 Power1[] = { 0x26 };
+		static const u8 Power2[] = { 0x11 };
+		static const u8 Vcom1[] = { 0x35, 0x3E };
+		static const u8 Vcom2[] = { 0xBE };
+		static const u8 PixelFormat[] = { 0x55 };		// 16 bits
+		static const u8 FrameRate[] = { 0x00, 0x1B };
+		static const u8 Gamma3Off[] = { 0x08 };
+		static const u8 GammaCurve[] = { 0x01 };
+		static const u8 EntryMode[] = { 0x06 };
+		static const u8 Function[] = { 0x0A, 0x82, 0x27, 0x00 };
+		static const u8 Interface[] = { 0x00, 0x00, 0x00 };
+
+		Command (0x28);					// display off
+		Command (0xCF, PowerB, sizeof PowerB);
+		Command (0xED, PowerSeq, sizeof PowerSeq);
+		Command (0xE8, TimingA, sizeof TimingA);
+		Command (0xCB, PowerA, sizeof PowerA);
+		Command (0xF7, Pump, sizeof Pump);
+		Command (0xEA, TimingB, sizeof TimingB);
+		Command (0xC0, Power1, sizeof Power1);
+		Command (0xC1, Power2, sizeof Power2);
+		Command (0xC5, Vcom1, sizeof Vcom1);
+		Command (0xC7, Vcom2, sizeof Vcom2);
+		Command (0x36, Orient, sizeof Orient);
+		Command (0x3A, PixelFormat, sizeof PixelFormat);
+		Command (0xB1, FrameRate, sizeof FrameRate);
+		Command (0xF2, Gamma3Off, sizeof Gamma3Off);
+		Command (0x26, GammaCurve, sizeof GammaCurve);
+		Command (0xB7, EntryMode, sizeof EntryMode);
+		Command (0xB6, Function, sizeof Function);
+		Command (0xF6, Interface, sizeof Interface);
+	}
 	Command (0x11);						// sleep out
 	CTimer::SimpleMsDelay (120);
 	Command (0x29);						// display on
 
-	static const TColor Black = { 0, 0, 0 };
-	Fill (0, 0, Width, Height, Black);
-	if (m_Settings.nTouchIRQPin != 0)
-	{
-		DrawStrip ();
-	}
+	SendRect (m_pFrame, 0, 0, m_nWidth, m_nHeight);	// black, as m_pFrame says
 
 	m_bReady = TRUE;
 	s_pInstance = this;
 
 	return CCharDevice::Initialize ();
+}
+
+void CTFTTouchDevice::SetScreen (const TUIScreen &rScreen)
+{
+	memcpy (&m_Pending, &rScreen, sizeof m_Pending);
+	m_nPendingSerial++;
+}
+
+void CTFTTouchDevice::SetStatus (int nWifi, boolean bClock, unsigned nHour, unsigned nMinute)
+{
+	m_Status.nWifi = nWifi;
+	m_Status.bClock = bClock;
+	m_Status.nHour = bClock ? nHour : 0;
+	m_Status.nMinute = bClock ? nMinute : 0;
 }
 
 void CTFTTouchDevice::Update (void)
@@ -229,42 +315,49 @@ void CTFTTouchDevice::Update (void)
 	}
 
 	PollTouch ();
-	DrawNext ();
+	m_pSPI->SetClock (m_Settings.nSPIClockHz);
+	Render ();
+	SendNext ();
 }
 
-// Shows the splash picture from the card, if there is one. FALSE (and nothing drawn) if there is not.
+// Shows the splash picture from the card, if there is one of the screen's size (as shown: splash_480x320.raw, else
+// splash.raw; RGB565, high byte first). FALSE (and nothing drawn) if there is not.
 boolean CTFTTouchDevice::ShowSplash (void)
 {
-	static u8 s_Raw[Width * 8 * 2];
+	static u8 s_Raw[MaxWidth * 8 * 2];
+	char Name[40];
+	snprintf (Name, sizeof Name, "SD:/splash_%ux%u.raw", m_nWidth, m_nHeight);
 	FIL File;
-	if (f_open (&File, "SD:/splash.raw", FA_READ) != FR_OK)
+	boolean bOpen = f_open (&File, Name, FA_READ) == FR_OK;
+	if (bOpen && f_size (&File) != (FSIZE_t) m_nWidth * m_nHeight * 2)
+	{
+		f_close (&File);
+		bOpen = FALSE;
+	}
+	if (!bOpen && f_open (&File, "SD:/splash.raw", FA_READ) != FR_OK)
 	{
 		return FALSE;
 	}
-	if (f_size (&File) != (FSIZE_t) Width * Height * 2)
+	if (f_size (&File) != (FSIZE_t) m_nWidth * m_nHeight * 2)
 	{
 		f_close (&File);
 		return FALSE;
 	}
 
-	for (unsigned nLine = 0; nLine < Height; nLine += 8)
+	for (unsigned nLine = 0; nLine < m_nHeight; nLine += 8)
 	{
-		UINT nRead = 0;
-		if (f_read (&File, s_Raw, sizeof s_Raw, &nRead) != FR_OK || nRead != sizeof s_Raw)
+		UINT nBytes = m_nWidth * 8 * 2, nRead = 0;
+		if (f_read (&File, s_Raw, nBytes, &nRead) != FR_OK || nRead != nBytes)
 		{
 			f_close (&File);
 			return nLine > 0;
 		}
-		for (unsigned i = 0; i < Width * 8; i++)
+		u16 *pTo = &m_pFrame[nLine * m_nWidth];
+		for (unsigned i = 0; i < m_nWidth * 8; i++)
 		{
-			u16 v = (u16) ((s_Raw[2 * i] << 8) | s_Raw[2 * i + 1]);
-			s_Buffer[3 * i] = (u8) ((v >> 11) << 3);
-			s_Buffer[3 * i + 1] = (u8) (((v >> 5) & 63) << 2);
-			s_Buffer[3 * i + 2] = (u8) ((v & 31) << 3);
-			s_Frame[nLine * Width + i] = v;
+			pTo[i] = (u16) ((s_Raw[2 * i] << 8) | s_Raw[2 * i + 1]);
 		}
-		SetWindow (0, nLine, Width, 8);
-		m_pSPI->Write (0, s_Buffer, Width * 8 * 3);
+		SendRect (m_pFrame, 0, nLine, m_nWidth, 8);
 	}
 	f_close (&File);
 	return TRUE;
@@ -277,10 +370,10 @@ void CTFTTouchDevice::Flush (void)
 		return;
 	}
 
+	m_pSPI->SetClock (m_Settings.nSPIClockHz);
 	if (!m_bSplashShown)				// once, at the first picture: the splash, then the menu
 	{
 		m_bSplashShown = TRUE;
-		m_pSPI->SetClock (m_Settings.nSPIClockHz);
 		if (ShowSplash ())
 		{
 			if (m_Settings.nBacklightPin != 0)
@@ -289,24 +382,12 @@ void CTFTTouchDevice::Flush (void)
 				m_Backlight.Write (LOW);	// on
 			}
 			CTimer::SimpleMsDelay (2500);
-
-			static const TColor Black = { 0, 0, 0 };
-			Fill (0, 0, Width, Height, Black);
-			if (m_Settings.nTouchIRQPin != 0)
-			{
-				DrawStrip ();
-			}
-			for (unsigned y = 0; y < CHAR_MAX_ROWS; y++)
-			{
-				for (unsigned x = 0; x < CHAR_MAX_COLUMNS; x++)
-				{
-					m_Drawn[y][x] = ' ';
-				}
-			}
+			m_bRendered = FALSE;		// every line that differs from the splash is sent below
 		}
 	}
 
-	while (DrawNext ())
+	Render ();
+	while (SendNext ())
 	{
 	}
 
@@ -325,35 +406,32 @@ void CTFTTouchDevice::BacklightOff (void)
 	}
 }
 
-// ---- the character device: only remembers what should be on the screen -------------------------------------------
+// ---- the character device: its lines are kept, and shown as a message until the menu describes its screens --------
 
 void CTFTTouchDevice::DevClearCursor (void)			// clear display
 {
-	for (unsigned y = 0; y < GetRows (); y++)
+	for (unsigned y = 0; y < MaxCharRows; y++)
 	{
-		for (unsigned x = 0; x < GetColumns (); x++)
-		{
-			m_Wanted[y][x] = ' ';
-		}
+		memset (m_Chars[y], ' ', GetColumns ());
+		m_Chars[y][GetColumns ()] = '\0';
 	}
+	m_bCharsChanged = TRUE;
 }
 
 void CTFTTouchDevice::DevSetCursor (unsigned nCursorX, unsigned nCursorY)
 {
-	m_nCursorX = nCursorX;
-	m_nCursorY = nCursorY;
 }
 
 void CTFTTouchDevice::DevSetCursorMode (boolean bVisible)
 {
-	m_bCursorOn = bVisible;
 }
 
 void CTFTTouchDevice::DevSetChar (unsigned nPosX, unsigned nPosY, char chChar)
 {
-	if (nPosX < GetColumns () && nPosY < GetRows ())
+	if (nPosX < GetColumns () && nPosY < MaxCharRows && m_Chars[nPosY][nPosX] != chChar)
 	{
-		m_Wanted[nPosY][nPosX] = (u8) chChar;
+		m_Chars[nPosY][nPosX] = chChar;
+		m_bCharsChanged = TRUE;
 	}
 }
 
@@ -384,154 +462,176 @@ void CTFTTouchDevice::SetWindow (unsigned x, unsigned y, unsigned nWidth, unsign
 	Command (0x2C);						// pixel data follows
 }
 
-void CTFTTouchDevice::Fill (unsigned x, unsigned y, unsigned nWidth, unsigned nHeight, const TColor &rColor)
+// Sends a rectangle of pSource (a whole picture) and keeps a copy in m_pFrame.
+void CTFTTouchDevice::SendRect (const u16 *pSource, unsigned x, unsigned y, unsigned nWidth, unsigned nHeight)
 {
-	unsigned nBytes = nWidth * nHeight * 3;
-	unsigned nChunk = nBytes < sizeof s_Buffer ? nBytes : sizeof s_Buffer;
-	for (unsigned i = 0; i < nChunk; i += 3)
+	if (nWidth == 0 || nHeight == 0)
 	{
-		s_Buffer[i] = rColor.r;
-		s_Buffer[i + 1] = rColor.g;
-		s_Buffer[i + 2] = rColor.b;
+		return;
 	}
-
-	u16 usPixel = Rgb565 (rColor.r, rColor.g, rColor.b);
-	for (unsigned nLine = y; nLine < y + nHeight && nLine < Height; nLine++)
+	if (pSource != m_pFrame)
 	{
-		for (unsigned nColumn = x; nColumn < x + nWidth && nColumn < Width; nColumn++)
+		for (unsigned j = y; j < y + nHeight; j++)
 		{
-			s_Frame[nLine * Width + nColumn] = usPixel;
+			memcpy (&m_pFrame[j * m_nWidth + x], &pSource[j * m_nWidth + x], nWidth * sizeof (u16));
 		}
 	}
 
 	SetWindow (x, y, nWidth, nHeight);
-	while (nBytes > 0)
-	{
-		unsigned n = nBytes < nChunk ? nBytes : nChunk;
-		m_pSPI->Write (0, s_Buffer, n);
-		nBytes -= n;
-	}
-}
-
-void CTFTTouchDevice::DrawChar (unsigned x, unsigned y, char chChar, unsigned nScaleX, unsigned nScaleY,
-				const TColor &rFore, const TColor &rBack, bool bUnderline)
-{
-	unsigned nCharWidth = m_Font.GetCharWidth ();
-	unsigned nCharHeight = m_Font.GetCharHeight ();
-	bool bBlock = (u8) chChar == 0xFF;		// the HD44780's full block (the volume bar)
-
-	SetWindow (x, y, nCharWidth * nScaleX, nCharHeight * nScaleY);
-
+	unsigned nBytesPerPixel = m_Settings.bILI9341 ? 2 : 3;
 	unsigned nUsed = 0;
-	for (unsigned nLine = 0; nLine < nCharHeight; nLine++)
+	for (unsigned j = y; j < y + nHeight; j++)
 	{
-		CCharGenerator::TPixelLine Line = m_Font.GetPixelLine (chChar, nLine);
-		bool bCursorLine = bUnderline && nLine >= nCharHeight - 2;
-
-		for (unsigned i = 0; i < nScaleY; i++)
+		if (nUsed + nWidth * nBytesPerPixel > sizeof s_Buffer)
 		{
-			if (nUsed + nCharWidth * nScaleX * 3 > sizeof s_Buffer)
+			m_pSPI->Write (0, s_Buffer, nUsed);
+			nUsed = 0;
+		}
+		const u16 *p = &pSource[j * m_nWidth + x];
+		if (nBytesPerPixel == 2)
+		{
+			for (unsigned i = 0; i < nWidth; i++)
 			{
-				m_pSPI->Write (0, s_Buffer, nUsed);
-				nUsed = 0;
+				s_Buffer[nUsed++] = (u8) (p[i] >> 8);
+				s_Buffer[nUsed++] = (u8) p[i];
 			}
-			for (unsigned nColumn = 0; nColumn < nCharWidth * nScaleX; nColumn++)
+		}
+		else
+		{
+			for (unsigned i = 0; i < nWidth; i++)
 			{
-				bool bSet = bCursorLine || bBlock || m_Font.GetPixel (nColumn / nScaleX, Line);
-				const TColor &rColor = bSet ? rFore : rBack;
-				unsigned nX = x + nColumn, nY = y + nLine * nScaleY + i;
-				if (nX < Width && nY < Height)
-				{
-					s_Frame[nY * Width + nX] = Rgb565 (rColor.r, rColor.g, rColor.b);
-				}
-				s_Buffer[nUsed++] = rColor.r;
-				s_Buffer[nUsed++] = rColor.g;
-				s_Buffer[nUsed++] = rColor.b;
+				u16 v = p[i];
+				s_Buffer[nUsed++] = (u8) ((v >> 11) << 3);
+				s_Buffer[nUsed++] = (u8) (((v >> 5) & 63) << 2);
+				s_Buffer[nUsed++] = (u8) ((v & 31) << 3);
 			}
 		}
 	}
 	m_pSPI->Write (0, s_Buffer, nUsed);
 }
 
-void CTFTTouchDevice::DrawText (unsigned x, unsigned y, const char *pText, unsigned nScaleX, unsigned nScaleY,
-				const TColor &rFore, const TColor &rBack)
+void CTFTTouchDevice::Render (void)
 {
-	for (; *pText != '\0'; pText++, x += m_Font.GetCharWidth () * nScaleX)
+	TUIStatus Status = m_Status;
+	Status.nPressKind = m_Touch.GetPressKind ();
+	Status.nPressParam = m_Touch.GetPressParam ();
+
+	unsigned nSerial = m_nPendingSerial;
+	if (   m_bRendered && nSerial == m_nRenderedSerial && Status == m_RenderedStatus
+	    && (m_bHaveScreen || !m_bCharsChanged))
 	{
-		DrawChar (x, y, *pText, nScaleX, nScaleY, rFore, rBack, false);
+		return;
 	}
+
+	if (nSerial != m_nRenderedSerial)		// (if it changes while copied, it is rendered again next time)
+	{
+		memcpy (&m_Screen, &m_Pending, sizeof m_Screen);
+		m_nRenderedSerial = nSerial;
+		m_bHaveScreen = TRUE;
+	}
+	if (!m_bHaveScreen)				// the characters, as a message
+	{
+		m_bCharsChanged = FALSE;
+		m_Screen.Clear ();
+		m_Screen.Kind = TUIScreen::KindText;
+		char *Lines[3] = { m_Screen.Title, m_Screen.Value, m_Screen.Sub };	// the first three lines with text
+		unsigned nLine = 0;
+		for (unsigned y = 0; y < MaxCharRows && nLine < 3; y++)
+		{
+			char *pTo = Lines[nLine];
+			const char *p = m_Chars[y];
+			while (*p == ' ')
+			{
+				p++;
+			}
+			TUIScreen::Copy (pTo, p, TUIScreen::TextLength);
+			for (int i = (int) strlen (pTo) - 1; i >= 0 && pTo[i] == ' '; i--)
+			{
+				pTo[i] = '\0';
+			}
+			nLine += *pTo != '\0';
+		}
+	}
+
+	m_pRender->Render (m_Screen, Status);
+	m_Touch.SetLayout (m_pRender->GetLayout ());
+	m_RenderedStatus = Status;
+	m_bRendered = TRUE;
+
+	for (unsigned y = 0; y < m_nHeight; y++)	// which lines differ, and where
+	{
+		const u16 *pWant = &m_pWanted[y * m_nWidth], *pHave = &m_pFrame[y * m_nWidth];
+		unsigned x0 = 0, x1 = 0;
+		if (memcmp (pWant, pHave, m_nWidth * sizeof (u16)) != 0)
+		{
+			for (x0 = 0; pWant[x0] == pHave[x0]; x0++)
+			{
+			}
+			for (x1 = m_nWidth; pWant[x1 - 1] == pHave[x1 - 1]; x1--)
+			{
+			}
+		}
+		m_pDirtyFrom[y] = (u16) x0;
+		m_pDirtyTo[y] = (u16) x1;
+	}
+	m_bInVerify = FALSE;					// a new picture: the repair pass starts again after it
 }
 
-static const struct { u8 r, g, b; } StripColors[] =	// highlight bar: idle, touched, held
+boolean CTFTTouchDevice::SendNext (void)
 {
-	{ 0x40, 0x50, 0x70 }, { 0x20, 0xD0, 0xF0 }, { 0xF8, 0xA0, 0x20 }
-};
-
-#define BAR_HEIGHT	6
-
-void CTFTTouchDevice::DrawStrip (void)
-{
-	static const TColor Back = { 0x18, 0x20, 0x30 };
-	static const TColor Black = { 0, 0, 0 };
-	static const TColor Text = { 0xF0, 0xF0, 0xF0 };
-	static const TColor Dim = { 0x90, 0xA0, 0xB8 };
-
-	Fill (0, StripTop, Width, Height - StripTop, Back);
-	// the font is 16 pixels tall: at 2 x it is 32, centred in the strip below the status bar
-	unsigned nTextY = StripTop + BAR_HEIGHT + (Height - StripTop - BAR_HEIGHT - 32) / 2;
-	DrawText (24, nTextY, "<<", 2, 2, Text, Back);
-	DrawText (Width - 24 - 2 * 16, nTextY, ">>", 2, 2, Text, Back);
-	DrawText ((Width - 5 * 16) / 2, nTextY, "SWIPE", 2, 2, Text, Back);
-	// the hint for the touches above the strip goes in the free band over the menu text
-	DrawText (8, 4, "TAP=OK 2xTAP=HOME HOLD=BACK", 2, 2, Dim, Black);
-	m_nDrawnState = -1;
-}
-
-boolean CTFTTouchDevice::DrawNext (void)
-{
-	m_pSPI->SetClock (m_Settings.nSPIClockHz);
-
-	int nState = (int) m_Gesture.GetState ();
-	if ((int) m_TopGesture.GetState () > nState)
+	unsigned y = 0, i;
+	for (i = 0; i < m_nHeight; i++)
 	{
-		nState = (int) m_TopGesture.GetState ();
-	}
-	if (m_Settings.nTouchIRQPin != 0 && nState != m_nDrawnState)
-	{
-		const TColor Color = { StripColors[nState].r, StripColors[nState].g, StripColors[nState].b };
-		Fill (0, StripTop, Width, BAR_HEIGHT, Color);
-		m_nDrawnState = nState;
-		return TRUE;
-	}
-
-	unsigned nCells = GetColumns () * GetRows ();
-	for (unsigned i = 0; i < nCells; i++)
-	{
-		unsigned nCell = (m_nScan + i) % nCells;
-		unsigned x = nCell % GetColumns (), y = nCell / GetColumns ();
-
-		u16 usWanted = m_Wanted[y][x];
-		if (m_bCursorOn && x == m_nCursorX && y == m_nCursorY)
+		y = (m_nScanLine + i) % m_nHeight;
+		if (m_pDirtyFrom[y] < m_pDirtyTo[y])
 		{
-			usWanted |= CURSOR_FLAG;
+			break;
 		}
-		if (usWanted == m_Drawn[y][x])
-		{
-			continue;
+	}
+	if (i == m_nHeight)
+	{
+		if (m_bVerify)					// all changes are on the panel: send everything once more, which
+		{						// repairs any pixel a glitch on the SPI link spoilt
+			m_bVerify = FALSE;
+			m_bInVerify = TRUE;
+			for (unsigned j = 0; j < m_nHeight; j++)
+			{
+				m_pDirtyFrom[j] = 0;
+				m_pDirtyTo[j] = (u16) m_nWidth;
+			}
+			m_nScanLine = 0;
+			return SendNext ();
 		}
-
-		static const TColor White = { 0xF8, 0xF8, 0xF8 };
-		static const TColor Black = { 0, 0, 0 };
-		unsigned nCellWidth = m_Font.GetCharWidth () * m_nScaleX;
-		unsigned nCellHeight = m_Font.GetCharHeight () * m_nScaleY;
-		DrawChar (m_nOriginX + x * nCellWidth, m_nOriginY + y * nCellHeight, (char) (usWanted & 0xFF),
-			  m_nScaleX, m_nScaleY, White, Black, (usWanted & CURSOR_FLAG) != 0);
-		m_Drawn[y][x] = usWanted;
-		m_nScan = nCell + 1;
-		return TRUE;
+		m_bInVerify = FALSE;
+		return FALSE;
 	}
 
-	return FALSE;
+	// this line and those under it, while the rectangle stays small
+	unsigned x0 = m_pDirtyFrom[y], x1 = m_pDirtyTo[y], n = 1;
+	while (y + n < m_nHeight && m_pDirtyFrom[y + n] < m_pDirtyTo[y + n])
+	{
+		unsigned a = m_pDirtyFrom[y + n] < x0 ? m_pDirtyFrom[y + n] : x0;
+		unsigned b = m_pDirtyTo[y + n] > x1 ? m_pDirtyTo[y + n] : x1;
+		if ((b - a) * (n + 1) > SEND_PIXELS)
+		{
+			break;
+		}
+		x0 = a;
+		x1 = b;
+		n++;
+	}
+
+	SendRect (m_pWanted, x0, y, x1 - x0, n);
+	if (!m_bInVerify)
+	{
+		m_bVerify = TRUE;
+	}
+	for (unsigned j = y; j < y + n; j++)
+	{
+		m_pDirtyFrom[j] = m_pDirtyTo[j] = 0;
+	}
+	m_nScanLine = (y + n) % m_nHeight;
+	return TRUE;
 }
 
 // ---- touch ---------------------------------------------------------------------------------------------------------
@@ -539,7 +639,7 @@ boolean CTFTTouchDevice::DrawNext (void)
 void CTFTTouchDevice::LoadCalibration (void)
 {
 	FIL File;
-	if (f_open (&File, "SD:/TOUCH480.CAL", FA_READ) != FR_OK)
+	if (f_open (&File, m_Settings.nPanelWidth == 480 ? "SD:/TOUCH480.CAL" : "SD:/TOUCH.CAL", FA_READ) != FR_OK)
 	{
 		return;
 	}
@@ -621,17 +721,19 @@ boolean CTFTTouchDevice::Sample (int *pX, int *pY)
 		return FALSE;
 	}
 
+	// the calibration gives the panel's landscape pixels; the other orientations show the same glass turned
+	int W = (int) m_Settings.nPanelWidth, H = (int) m_Settings.nPanelHeight;
 	int nX = (int) (((long long) m_Cal[0] * nRawX + (long long) m_Cal[1] * nRawY + m_Cal[2]) >> 16);
 	int nY = (int) (((long long) m_Cal[3] * nRawX + (long long) m_Cal[4] * nRawY + m_Cal[5]) >> 16);
-	nX = nX < 0 ? 0 : nX >= (int) Width ? (int) Width - 1 : nX;
-	nY = nY < 0 ? 0 : nY >= (int) Height ? (int) Height - 1 : nY;
-	if (m_Settings.bRotate180)
+	nX = nX < 0 ? 0 : nX >= W ? W - 1 : nX;
+	nY = nY < 0 ? 0 : nY >= H ? H - 1 : nY;
+	switch (m_nOrient)
 	{
-		nX = (int) Width - 1 - nX;
-		nY = (int) Height - 1 - nY;
+	case 1:	*pX = H - 1 - nY;	*pY = nX;		break;	// portrait
+	case 2:	*pX = W - 1 - nX;	*pY = H - 1 - nY;	break;	// landscape turned
+	case 3:	*pX = nY;		*pY = W - 1 - nX;	break;	// portrait turned
+	default: *pX = nX;		*pY = nY;		break;
 	}
-	*pX = nX;
-	*pY = nY;
 	return TRUE;
 }
 
@@ -659,22 +761,28 @@ void CTFTTouchDevice::PollTouch (void)
 			m_bInjectStarted = TRUE;
 			m_nInjectStart = m_nMs;
 			m_bPressed = TRUE;
-			m_bInStrip = m_nInjectY >= (int) StripTop - STRIP_SLACK;
 		}
 		unsigned nElapsed = m_nMs - m_nInjectStart;
 		if (nElapsed < m_nInjectMs)
 		{
-			int x = m_nInjectX + m_nInjectDx * (int) nElapsed / (int) m_nInjectMs;
-			m_Gesture.Update (m_bInStrip, x, m_nMs);
-			m_TopGesture.Update (!m_bInStrip, x, m_nMs);
+			int x = m_InjectXY[0], y = m_InjectXY[1];
+			if (m_nInjectPoints > 1)	// along the path, each leg taking the same time
+			{
+				unsigned nLegs = m_nInjectPoints - 1;
+				unsigned nPos = nElapsed * nLegs;
+				unsigned nLeg = nPos / m_nInjectMs;
+				int nPart = (int) (nPos % m_nInjectMs);
+				const int *p = &m_InjectXY[2 * nLeg];
+				x = p[0] + (p[2] - p[0]) * nPart / (int) m_nInjectMs;
+				y = p[1] + (p[3] - p[1]) * nPart / (int) m_nInjectMs;
+			}
+			m_Touch.Update (true, x, y, m_nMs);
 			return;
 		}
 		m_bInject = FALSE;
 		m_bPressed = FALSE;
-		m_bInStrip = FALSE;
 		m_nGood = m_nBad = 0;
-		m_Gesture.Update (false, 0, m_nMs);
-		m_TopGesture.Update (false, 0, m_nMs);
+		m_Touch.Update (false, 0, 0, m_nMs);
 		return;
 	}
 
@@ -690,30 +798,34 @@ void CTFTTouchDevice::PollTouch (void)
 				return;
 			}
 			m_bPressed = TRUE;
-			m_bInStrip = y >= (int) StripTop - STRIP_SLACK;	// decided where the finger went down
 			m_History[0] = m_History[1] = m_History[2] = x;
+			m_HistoryY[0] = m_HistoryY[1] = m_HistoryY[2] = y;
 		}
 
-		// median of the last three positions: one wild reading does not become a swipe
+		// median of the last three positions: one wild reading does not become a drag
 		m_History[0] = m_History[1];
 		m_History[1] = m_History[2];
 		m_History[2] = x;
-		unsigned Last[3] = { (unsigned) m_History[0], (unsigned) m_History[1], (unsigned) m_History[2] };
-		m_Gesture.Update (m_bInStrip, (int) Median (Last, 3), m_nMs);
-		m_TopGesture.Update (!m_bInStrip, (int) Median (Last, 3), m_nMs);
+		m_HistoryY[0] = m_HistoryY[1];
+		m_HistoryY[1] = m_HistoryY[2];
+		m_HistoryY[2] = y;
+		unsigned LastX[3] = { (unsigned) m_History[0], (unsigned) m_History[1], (unsigned) m_History[2] };
+		unsigned LastY[3] = { (unsigned) m_HistoryY[0], (unsigned) m_HistoryY[1], (unsigned) m_HistoryY[2] };
+		m_Touch.Update (true, (int) Median (LastX, 3), (int) Median (LastY, 3), m_nMs);
 		return;
 	}
 
 	m_nGood = 0;
 	if (m_bPressed)
 	{
-		if (++m_nBad < TOUCH_UP_READS)
+		// The pen line going high is a lift (it counts double: two readings, 16 ms, so two quick taps stay two);
+		// a reading too weak while the pen line is still low is often just a moment of less pressure.
+		m_nBad += bPen ? 1 : 2;
+		if (m_nBad < TOUCH_UP_READS)
 		{
 			return;
 		}
 		m_bPressed = FALSE;
-		m_bInStrip = FALSE;
 	}
-	m_Gesture.Update (false, 0, m_nMs);
-	m_TopGesture.Update (false, 0, m_nMs);
+	m_Touch.Update (false, 0, 0, m_nMs);
 }

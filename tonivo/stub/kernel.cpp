@@ -178,10 +178,24 @@ void CKernel::Show (const char *pReason)
 		return;
 	}
 
-	CTFTTouchDevice::TSettings Settings = { 24, 25, 22, 0, 32000000, false, 40, 80, 400, 400 };
 	CPropertiesFatFsFile Properties ("SD:/minidexed.ini", &m_FileSystem);
 	Properties.Load ();
+	CTFTTouchDevice::TSettings Settings;
+	Settings.nDCPin = 24;
+	Settings.nResetPin = 25;
+	Settings.nBacklightPin = 22;
+	Settings.nTouchIRQPin = 0;				// no touch: a message only
+	Settings.nSPIClockHz = 32000000;
+	const char *pPanel = Properties.GetString ("TFTPanel", "MSP4021");
+	Settings.bILI9341 = strcmp (pPanel, "MSP2807") == 0 || strcmp (pPanel, "ILI9341") == 0;
+	Settings.nPanelWidth = Settings.bILI9341 ? 320 : 480;
+	Settings.nPanelHeight = Settings.bILI9341 ? 240 : 320;
+	Settings.bPortrait = Properties.GetNumber ("TFTPortrait", 0) != 0;
 	Settings.bRotate180 = Properties.GetNumber ("TFTRotate180", 0) != 0;
+	Settings.nSwipePixels = 40;
+	Settings.nRepeatPixels = 80;
+	Settings.nLongPressMs = 400;
+	Settings.nDoubleTapMs = 400;
 
 	m_pScreen = new CTFTTouchDevice (m_pSPI, Settings, 30, 6, NoGesture, 0);
 	if (!m_pScreen->Initialize ())

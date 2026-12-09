@@ -26,6 +26,7 @@
 #include <string>
 #include <circle/timer.h>
 #include "config.h"
+#include "uiscreen.h"
 
 class CMiniDexed;
 class CUserInterface;
@@ -60,6 +61,11 @@ public:
 	CUIMenu (CUserInterface *pUI, CMiniDexed *pMiniDexed, CConfig *pConfig);
 
 	void EventHandler (TMenuEvent Event);
+
+	// For graphic displays: the screen the menu has just written, in parts (uiscreen.h). pMenu, pParam, pValue and the
+	// arrows are what it passed to CUserInterface::DisplayWrite(); IsHandlingEvent() tells whether the menu wrote it.
+	void Describe (TUIScreen *pScreen, const char *pMenu, const char *pParam, const char *pValue, bool bLeft, bool bRight);
+	bool IsHandlingEvent (void) const { return m_nEventDepth > 0; }
 	
 private:
 	typedef void TMenuHandler (CUIMenu *pUIMenu, TMenuEvent Event);
@@ -181,6 +187,8 @@ private:
 	unsigned m_nSelectedPerformanceID =0;
 	unsigned m_nSelectedPerformanceBankID =0;
 	bool m_bSplashShow=false;
+
+	unsigned m_nEventDepth=0;		// EventHandler() calls in progress
 
 };
 

@@ -19,6 +19,7 @@
 //
 #include "minidexed.h"
 #include "net/updateweb.h"
+#include "clock.h"
 #include <circle/logger.h>
 #include <circle/memory.h>
 #include <circle/sound/pwmsoundbasedevice.h>
@@ -2310,6 +2311,12 @@ void CMiniDexed::UpdateNetwork()
 		CUpdateWeb::SetSynth (this);
 		new CUpdateWeb (m_pNet, 80);		// status and reboot (tonivo/README.md); the tasks live on
 		new CUpdateWeb (m_pNet, 8080);
+		if (*m_pConfig->GetNTPServer () != '\0')
+		{
+			ClockSetZoneIndex (m_pConfig->GetClockTimeZone ());
+			ClockLoadZone ();			// tonivo-rp's TZ.TXT, if the card has one
+			new CClockTask (m_pNet, m_pConfig->GetNTPServer ());	// the screen's clock (clock.h); the task lives on
+		}
 		CString IPString;
 		m_pNet->GetConfig()->GetIPAddress()->Format(&IPString);
 

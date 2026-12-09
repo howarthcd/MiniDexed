@@ -180,6 +180,12 @@ public:
 	unsigned GetTFTBacklightPin (void) const;
 	unsigned GetTFTSPIClockKHz (void) const;
 	bool     GetTFTRotate180 (void) const;
+	bool     GetTFTILI9341 (void) const;		// TFTPanel: MSP2807 / ILI9341 (320 x 240), else MSP4021 / ILI9488 (480 x 320)
+	unsigned GetTFTPanelWidth (void) const;		// in landscape
+	unsigned GetTFTPanelHeight (void) const;
+	bool     GetTFTPortrait (void) const;
+	const char *GetNTPServer (void) const;		// empty: no clock
+	unsigned GetClockTimeZone (void) const;		// the index in clock.cpp's zone table (as tonivo-rp's TZ.TXT)
 	unsigned GetTouchIRQPin (void) const;
 	unsigned GetTouchSwipePixels (void) const;
 	unsigned GetTouchRepeatPixels (void) const;
@@ -344,6 +350,10 @@ private:
 	unsigned m_nTFTBacklightPin;
 	unsigned m_nTFTSPIClockKHz;
 	bool     m_bTFTRotate180;
+	bool     m_bTFTILI9341;
+	bool     m_bTFTPortrait;
+	std::string m_NTPServer;
+	unsigned m_nClockTimeZone;
 	unsigned m_nTouchIRQPin;
 	unsigned m_nTouchSwipePixels;
 	unsigned m_nTouchRepeatPixels;
