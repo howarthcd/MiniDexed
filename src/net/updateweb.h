@@ -6,11 +6,16 @@
 //   GET  /status                 one line
 //   POST /stub    confirm=1      restart into the stub
 //   POST /reboot  confirm=1      restart MiniDexed from the card
+//   GET  /                       the configuration page (tone generators, voices, performances, touch, screen)
+//   GET  /screen?row=N&half=H    8 lines of the panel's picture, RGB565 (tonivo/screenshot.py, and the page)
+//   GET  /api/state | banks | voices?bank=N | perfs | perf?id=N | save | set?tg=N&p=ch|vol|pan|bank|prog&v=V | ini?swipe=..
 //
 #ifndef _net_updateweb_h
 #define _net_updateweb_h
 
 #include <circle/net/httpdaemon.h>
+
+class CMiniDexed;
 
 class CUpdateWeb : public CHTTPDaemon
 {
@@ -21,6 +26,8 @@ public:
 
 	THTTPStatus GetContent (const char *pPath, const char *pParams, const char *pFormData,
 				u8 *pBuffer, unsigned *pLength, const char **ppContentType);
+
+	static void SetSynth (CMiniDexed *pSynth);	// before the first request: what the page configures
 
 private:
 	u16 m_usPort;

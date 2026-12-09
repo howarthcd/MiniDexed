@@ -38,6 +38,18 @@ Settings in `minidexed.ini` (`hwconfig/tonivo-rp.override` has the hardware's va
 `TouchRepeatPixels` (0 = one step per swipe), `LongPressTimeout`, `DoubleClickTimeout`, `TFTRotate180`,
 `TFTSPIClockKHz`. A touch calibration written by tonivo-rp (`TOUCH480.CAL` on the card) is used if present.
 
+## The web page
+
+Open `http://192.168.1.250/` (also on port 8080). No password: trusted LAN only.
+
+- **Screen:** the panel's picture, rebuilt from the pixels last sent (the panel cannot be read back). `./tonivo/deploy.sh screen`
+  saves the same picture as a PNG.
+- **Tone generators:** MIDI channel (off / 1-16 / omni) and volume per TG, applied at once; voice bank and voice
+  (needs voice banks on the card); **Save as default** writes `performance.ini`.
+- **Performance:** pick one from the card's performance folder.
+- **Touch and screen:** swipe distance, repeat distance, hold and double-tap times, rotate 180. **Save** writes
+  `minidexed.ini` (the rest of the file is kept); **Restart** applies it.
+
 ## The SD card and WiFi updates
 
 The card boots a small **stub** (`kernel8.img`). The stub starts MiniDexed (`minidexed.img`) when there is one, and

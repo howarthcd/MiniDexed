@@ -2307,6 +2307,7 @@ void CMiniDexed::UpdateNetwork()
 	{
 		LOGNOTE("CMiniDexed::UpdateNetwork: Network became ready, initializing network services");
 		m_bNetworkInit = true;
+		CUpdateWeb::SetSynth (this);
 		new CUpdateWeb (m_pNet, 80);		// status and reboot (tonivo/README.md); the tasks live on
 		new CUpdateWeb (m_pNet, 8080);
 		CString IPString;
