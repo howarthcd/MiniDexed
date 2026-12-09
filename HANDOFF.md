@@ -10,28 +10,13 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
 - A **stub firmware** on the SD card, then updates over **WiFi** like tonivo, **same IP 192.168.1.250**.
 - Bring over relevant Circle patches; document as you go; this handoff in the project root; push to `development`.
 
-## State: builds, never run on hardware
-- `./tonivo/build.sh --libs` from scratch produces `build/minidexed.img` (3.4 MB), `build/stub.img` (1.0 MB) and `build/sdcard`.
-- Tested on the PC only: gesture logic (`test/swipegesture_test.cpp`), `deploy.sh` against a mock Pi.
-- **Not tested at all:** display, touch, backlight, I2S sound, WiFi, the stub's chain boot, the watchdog fallback.
-- The SD card has not been written. The Pi currently still runs tonivo-rp.
-
-## Start here (stopped 8 Dec 2026: no SD card available)
-
-All work is committed and pushed. Nothing is waiting except hardware testing. The next step needs a card in the PC.
-
-1. **Build** (if `build/sdcard` is gone or the source changed): `./tonivo/build.sh` in Git Bash. `--libs` is only
-   needed after a fresh clone or a change of build options.
-2. **Card:** ask the owner to insert one and say which drive. A spare is safer: tonivo's own card would have its
-   `kernel8.img` replaced by the stub. It must be MBR FAT32. Formatting erases it, so ask first
-   (`../tonivo-rp/scripts/format-sd.ps1 -Drive X:`, Administrator).
-3. **Write:** copy the *contents* of `build/sdcard` to the card's root (tonivo's `write-sd.bat` copies tonivo's own
-   build, so do not use it). Then flush (`Write-VolumeCache X`), eject, and say it is safe to remove.
-4. **Boot the Pi** with the card: expect "MiniDexed update stub" on the screen after a few seconds, then
-   `./tonivo/deploy.sh status` should answer `stub build ...`.
-5. `./tonivo/deploy.sh`, check screen, swipes, sound and the MIDI keyboard; then `./tonivo/deploy.sh install`.
-
-If nothing appears: the card's `BOOT.LOG` records what the stub did. Putting tonivo's card back restores the piano.
+## State: running on the Pi (9 Dec 2026)
+- SD card written, stub answers at 192.168.1.250, MiniDexed trial-booted, then installed to the card (`deploy.sh install`)
+  and confirmed on 3 of 3 repeat reboots. Owner reports the screen, swipes, sound and MIDI keyboard work.
+- `src/performance.ini` now enables TG1 only (Omni); TG2 to TG8 have MIDI channel off. Sent with `deploy.sh file`.
+- One boot after the config upload failed ("minidexed.img failed to start") and needed a power cycle
+  (`deploy.sh recover`, Tapo plug); not reproduced. Watch for it.
+- Not yet checked: WiFi password-less update from a cold start, long-run audio stability.
 
 ## Check first on hardware
 - Touch accuracy and swipe direction. The built-in calibration is tonivo's 320 x 240 one stretched; if the strip is
