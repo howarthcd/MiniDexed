@@ -1,7 +1,7 @@
 //
 // swipegesture.h
 //
-// Turns finger movement on the touch strip into the events a rotary encoder with a push switch would give.
+// Turns finger movement on the touch panel into the events a rotary encoder with a push switch would give.
 // No hardware access here, so it can be tested on a PC (test/swipegesture_test.cpp).
 //
 //   swipe right / left       step up / down (clockwise / counterclockwise); a longer swipe gives more steps
@@ -39,7 +39,8 @@ public:
 public:
 	// nSwipePixels: movement for the first step; nRepeatPixels: for each further one (0 = one step per swipe)
 	CSwipeGesture (unsigned nSwipePixels, unsigned nRepeatPixels, unsigned nLongPressMs, unsigned nDoubleTapMs,
-		       THandler *pHandler, void *pParam);
+		       THandler *pHandler, void *pParam, bool bSwipeOnly = false);
+	// bSwipeOnly: a touch that does not swipe gives no event (no select, back or home); hold-then-swipe still works
 
 	// Call often, finger down or not. nX is the finger's position in screen pixels (ignored when bDown is false).
 	void Update (bool bDown, int nX, unsigned nNowMs);
@@ -58,6 +59,7 @@ private:
 	THandler *m_pHandler;
 	void *m_pParam;
 
+	bool m_bSwipeOnly;
 	bool m_bDown;
 	bool m_bHeld;
 	unsigned m_nSteps;

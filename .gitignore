@@ -58,3 +58,5 @@ minidexed_*
 build/
 !tonivo/stub/kernel.cpp
 !tonivo/stub/kernel.h
+__pycache__/
+screenshots/

@@ -23,7 +23,7 @@ class CTFTTouchDevice : public CCharDevice
 public:
 	static const unsigned Width = 480;
 	static const unsigned Height = 320;
-	static const unsigned StripTop = 208;	// the touch strip: from here to the bottom
+	static const unsigned StripTop = 256;	// the touch strip: from here to the bottom
 
 	struct TSettings
 	{
@@ -43,6 +43,10 @@ public:
 	CTFTTouchDevice (CSPIMaster *pSPI, const TSettings &rSettings, unsigned nColumns, unsigned nRows,
 			 CSwipeGesture::THandler *pHandler, void *pParam);
 	~CTFTTouchDevice (void);
+
+	// the picture last sent to the panel, for screenshots (the panel cannot be read back): nCount lines from line nFirst,
+	// RGB565, high byte first, Width pixels each. Null until the display has started.
+	static boolean GetLines (unsigned nFirst, unsigned nCount, u8 *pOut);
 
 	boolean Initialize (void);	// about 350 ms; the screen stays dark until the first Flush()
 
@@ -98,7 +102,9 @@ private:
 	unsigned m_nScan;
 	int m_nDrawnState;		// the strip's highlight as drawn
 
-	CSwipeGesture m_Gesture;
+	CSwipeGesture m_Gesture;	// touches that start in the bottom strip: swipes only (and hold-then-swipe)
+	CSwipeGesture m_TopGesture;	// touches above the strip: tap, double tap, hold; never a swipe
+	static CTFTTouchDevice *s_pInstance;
 	int m_Cal[6];
 	unsigned m_nLastPoll;
 	unsigned m_nMs, m_nMsRemainder;

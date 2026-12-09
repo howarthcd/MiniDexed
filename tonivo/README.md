@@ -17,21 +17,22 @@ The same wiring as [tonivo-rp](https://github.com/howarthcd/tonivo-rp), unchange
 
 The backlight stays off until the first picture is drawn, and goes off at a reset.
 
-## The screen and the touch strip
+## The screen and the touch zones
 
-Landscape. The menu is shown as 20 x 2 large characters; the bottom strip replaces the rotary encoder and its switch.
-A touch must start in the strip.
+Landscape. The menu is shown as 20 x 2 large characters. The panel has two touch zones, split at the line above
+`<< SWIPE >>` (y = 256 of 320).
 
-| Gesture | Does | Encoder equivalent |
-|---|---|---|
-| Swipe right / left | next / previous (longer swipe = more steps) | turn |
-| Tap | select | click |
-| Hold, then lift | back | long press |
-| Double tap | home | double click |
-| Hold, then swipe | change tone generator | press and turn |
+| Zone | Gesture | Does | Encoder equivalent |
+|---|---|---|---|
+| Bottom strip (swipe only) | Swipe right / left | next / previous (longer swipe = more steps) | turn |
+| Bottom strip | Hold, then swipe | change tone generator | press and turn |
+| Upper area | Tap | select | click |
+| Upper area | Hold, then lift | back | long press |
+| Upper area | Double tap | home | double click |
 
-The bar at the top of the strip turns blue when a touch is seen and amber when it counts as a hold.
-A single tap acts after `DoubleClickTimeout`, once a second tap can no longer follow.
+A touch belongs to the zone where it starts. In the strip a plain tap or hold does nothing. The bar at the top of the strip
+turns blue when a touch is seen and amber when it counts as a hold. A single tap acts after `DoubleClickTimeout`, once
+a second tap can no longer follow. The hint for the upper area is drawn at the top of the screen.
 
 Settings in `minidexed.ini` (`hwconfig/tonivo-rp.override` has the hardware's values): `TouchSwipePixels`,
 `TouchRepeatPixels` (0 = one step per swipe), `LongPressTimeout`, `DoubleClickTimeout`, `TFTRotate180`,

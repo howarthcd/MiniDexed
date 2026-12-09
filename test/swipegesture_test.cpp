@@ -55,6 +55,15 @@ int main (void)
 	Touch (G, 200, 200, 50); Wait (G, 100); Touch (G, 200, 200, 600); Wait (G, 500); Check ("tap then hold", "SB");
 	Touch (G, 200, 230, 100); Wait (G, 500);	Check ("small wobble is a tap", "S");
 
+	{
+		CSwipeGesture S (40, 80, 400, 300, Handler, 0, true);
+		Touch (S, 100, 170, 100); Wait (S, 500);	Check ("swipe-only: swipe", "U");
+		Touch (S, 200, 200, 50); Wait (S, 500);	Check ("swipe-only: tap is ignored", "");
+		Touch (S, 200, 200, 50); Wait (S, 100); Touch (S, 200, 200, 50); Wait (S, 500); Check ("swipe-only: double tap is ignored", "");
+		Touch (S, 200, 200, 600); Wait (S, 500);	Check ("swipe-only: hold is ignored", "");
+		Touch (S, 100, 170, 100, 600); Wait (S, 500); Check ("swipe-only: hold and swipe", "u");
+	}
+
 	printf ("%d failed\n", s_nFailed);
 	return s_nFailed != 0;
 }

@@ -21,14 +21,42 @@
 #define TOUCH_SAMPLES		5	// per axis; the median is used
 #define TOUCH_DOWN_READS	2	// good readings before the finger counts as down
 #define TOUCH_UP_READS		4	// bad readings before it counts as lifted
-#define STRIP_SLACK		16	// a touch may start this far above the strip
+#define STRIP_SLACK		0	// a touch may start this far above the strip
 
 // screen = (a * rawX + b * rawY + c) >> 16, for x and then y. This is tonivo-rp's default map stretched to
 // 480 x 320 landscape; SD:/TOUCH480.CAL (six numbers, as tonivo-rp writes it) replaces it.
 static const int DefaultCal[6] = { -199, -8785, 34831450, -5408, -290, 22525021 };
 
 // One cell or 8 full lines, three bytes a pixel (the ILI9488 takes only 18-bit colour over SPI).
+// A finger cannot travel this far: touches above the strip never count as a swipe.
+static const unsigned NoSwipePixels = 100000;
+
 static u8 s_Buffer[CTFTTouchDevice::Width * 8 * 3] __attribute__ ((aligned (64)));
+
+// a copy of every pixel sent (RGB565, 300 KB), for screenshots
+static u16 s_Frame[CTFTTouchDevice::Width * CTFTTouchDevice::Height];
+
+CTFTTouchDevice *CTFTTouchDevice::s_pInstance = 0;
+
+boolean CTFTTouchDevice::GetLines (unsigned nFirst, unsigned nCount, u8 *pOut)
+{
+	if (s_pInstance == 0 || nFirst >= Height || nFirst + nCount > Height)
+	{
+		return FALSE;
+	}
+	for (unsigned i = 0; i < nCount * Width; i++)
+	{
+		u16 usPixel = s_Frame[nFirst * Width + i];
+		pOut[2 * i] = (u8) (usPixel >> 8);
+		pOut[2 * i + 1] = (u8) usPixel;
+	}
+	return TRUE;
+}
+
+static u16 Rgb565 (u8 r, u8 g, u8 b)
+{
+	return (u16) (((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
+}
 
 CTFTTouchDevice::CTFTTouchDevice (CSPIMaster *pSPI, const TSettings &rSettings, unsigned nColumns, unsigned nRows,
 				  CSwipeGesture::THandler *pHandler, void *pParam)
@@ -45,7 +73,8 @@ CTFTTouchDevice::CTFTTouchDevice (CSPIMaster *pSPI, const TSettings &rSettings, 
 	m_nScan (0),
 	m_nDrawnState (-1),
 	m_Gesture (rSettings.nSwipePixels, rSettings.nRepeatPixels, rSettings.nLongPressMs, rSettings.nDoubleTapMs,
-		   pHandler, pParam),
+		   pHandler, pParam, true),
+	m_TopGesture (NoSwipePixels, 0, rSettings.nLongPressMs, rSettings.nDoubleTapMs, pHandler, pParam),
 	m_nLastPoll (0),
 	m_nMs (0),
 	m_nMsRemainder (0),
@@ -165,6 +194,7 @@ boolean CTFTTouchDevice::Initialize (void)
 	}
 
 	m_bReady = TRUE;
+	s_pInstance = this;
 
 	return CCharDevice::Initialize ();
 }
@@ -276,6 +306,15 @@ void CTFTTouchDevice::Fill (unsigned x, unsigned y, unsigned nWidth, unsigned nH
 		s_Buffer[i + 2] = rColor.b;
 	}
 
+	u16 usPixel = Rgb565 (rColor.r, rColor.g, rColor.b);
+	for (unsigned nLine = y; nLine < y + nHeight && nLine < Height; nLine++)
+	{
+		for (unsigned nColumn = x; nColumn < x + nWidth && nColumn < Width; nColumn++)
+		{
+			s_Frame[nLine * Width + nColumn] = usPixel;
+		}
+	}
+
 	SetWindow (x, y, nWidth, nHeight);
 	while (nBytes > 0)
 	{
@@ -311,6 +350,11 @@ void CTFTTouchDevice::DrawChar (unsigned x, unsigned y, char chChar, unsigned nS
 			{
 				bool bSet = bCursorLine || bBlock || m_Font.GetPixel (nColumn / nScaleX, Line);
 				const TColor &rColor = bSet ? rFore : rBack;
+				unsigned nX = x + nColumn, nY = y + nLine * nScaleY + i;
+				if (nX < Width && nY < Height)
+				{
+					s_Frame[nY * Width + nX] = Rgb565 (rColor.r, rColor.g, rColor.b);
+				}
 				s_Buffer[nUsed++] = rColor.r;
 				s_Buffer[nUsed++] = rColor.g;
 				s_Buffer[nUsed++] = rColor.b;
@@ -339,14 +383,18 @@ static const struct { u8 r, g, b; } StripColors[] =	// highlight bar: idle, touc
 void CTFTTouchDevice::DrawStrip (void)
 {
 	static const TColor Back = { 0x18, 0x20, 0x30 };
+	static const TColor Black = { 0, 0, 0 };
 	static const TColor Text = { 0xF0, 0xF0, 0xF0 };
 	static const TColor Dim = { 0x90, 0xA0, 0xB8 };
 
 	Fill (0, StripTop, Width, Height - StripTop, Back);
-	DrawText (24, StripTop + 18, "<<", 3, 3, Text, Back);
-	DrawText (Width - 24 - 2 * 24, StripTop + 18, ">>", 3, 3, Text, Back);
-	DrawText ((Width - 5 * 24) / 2, StripTop + 18, "SWIPE", 3, 3, Text, Back);
-	DrawText (8, StripTop + 72, "TAP=OK  HOLD=BACK  2xTAP=HOME", 2, 2, Dim, Back);
+	// the font is 16 pixels tall: at 2 x it is 32, centred in the strip below the status bar
+	unsigned nTextY = StripTop + BAR_HEIGHT + (Height - StripTop - BAR_HEIGHT - 32) / 2;
+	DrawText (24, nTextY, "<<", 2, 2, Text, Back);
+	DrawText (Width - 24 - 2 * 16, nTextY, ">>", 2, 2, Text, Back);
+	DrawText ((Width - 5 * 16) / 2, nTextY, "SWIPE", 2, 2, Text, Back);
+	// the hint for the touches above the strip goes in the free band over the menu text
+	DrawText (8, 4, "TAP=OK 2xTAP=HOME HOLD=BACK", 2, 2, Dim, Black);
 	m_nDrawnState = -1;
 }
 
@@ -355,6 +403,10 @@ boolean CTFTTouchDevice::DrawNext (void)
 	m_pSPI->SetClock (m_Settings.nSPIClockHz);
 
 	int nState = (int) m_Gesture.GetState ();
+	if ((int) m_TopGesture.GetState () > nState)
+	{
+		nState = (int) m_TopGesture.GetState ();
+	}
 	if (m_Settings.nTouchIRQPin != 0 && nState != m_nDrawnState)
 	{
 		const TColor Color = { StripColors[nState].r, StripColors[nState].g, StripColors[nState].b };
@@ -533,6 +585,7 @@ void CTFTTouchDevice::PollTouch (void)
 		m_History[2] = x;
 		unsigned Last[3] = { (unsigned) m_History[0], (unsigned) m_History[1], (unsigned) m_History[2] };
 		m_Gesture.Update (m_bInStrip, (int) Median (Last, 3), m_nMs);
+		m_TopGesture.Update (!m_bInStrip, (int) Median (Last, 3), m_nMs);
 		return;
 	}
 
@@ -547,4 +600,5 @@ void CTFTTouchDevice::PollTouch (void)
 		m_bInStrip = FALSE;
 	}
 	m_Gesture.Update (false, 0, m_nMs);
+	m_TopGesture.Update (false, 0, m_nMs);
 }

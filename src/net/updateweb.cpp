@@ -3,11 +3,13 @@
 //
 #include "updateweb.h"
 #include "../bootguard.h"
+#include "../tfttouchdevice.h"
+#include <stdlib.h>
 #include <circle/string.h>
 #include <circle/util.h>
 
 CUpdateWeb::CUpdateWeb (CNetSubSystem *pNetSubSystem, u16 usPort, CSocket *pSocket)
-:	CHTTPDaemon (pNetSubSystem, pSocket, 1000, usPort, 0, 10),
+:	CHTTPDaemon (pNetSubSystem, pSocket, 8192, usPort, 0, 10),
 	m_usPort (usPort)
 {
 }
@@ -40,6 +42,21 @@ THTTPStatus CUpdateWeb::GetContent (const char *pPath, const char *pParams, cons
 			pGuard->RequestReboot (bStub);
 			Reply = bStub ? "REBOOTING into the stub\n" : "REBOOTING\n";
 		}
+	}
+	else if (strcmp (pPath, "/screen") == 0)
+	{
+		// /screen?row=N&half=H: lines 8 * (2N + H) to +7 of the picture last sent, RGB565 high byte first (tools/screenshot.py)
+		const char *pRow = strstr (pParams, "row=");
+		const char *pHalf = strstr (pParams, "half=");
+		unsigned nFirst = (pRow ? (unsigned) strtoul (pRow + 4, 0, 10) * 16 : 0) + (pHalf && pHalf[5] == '1' ? 8 : 0);
+		unsigned nBytes = CTFTTouchDevice::Width * 8 * 2;
+		if (pRow != 0 && nBytes <= *pLength && CTFTTouchDevice::GetLines (nFirst, 8, pBuffer))
+		{
+			*pLength = nBytes;
+			*ppContentType = "application/octet-stream";
+			return HTTPOK;
+		}
+		Reply = "no such row, or no display\n";
 	}
 	else
 	{

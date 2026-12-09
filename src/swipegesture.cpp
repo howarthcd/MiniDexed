@@ -4,13 +4,14 @@
 #include "swipegesture.h"
 
 CSwipeGesture::CSwipeGesture (unsigned nSwipePixels, unsigned nRepeatPixels, unsigned nLongPressMs,
-			      unsigned nDoubleTapMs, THandler *pHandler, void *pParam)
+			      unsigned nDoubleTapMs, THandler *pHandler, void *pParam, bool bSwipeOnly)
 :	m_nSwipePixels (nSwipePixels ? nSwipePixels : 1),
 	m_nRepeatPixels (nRepeatPixels),
 	m_nLongPressMs (nLongPressMs),
 	m_nDoubleTapMs (nDoubleTapMs),
 	m_pHandler (pHandler),
 	m_pParam (pParam),
+	m_bSwipeOnly (bSwipeOnly),
 	m_bDown (false),
 	m_bHeld (false),
 	m_nSteps (0),
@@ -99,7 +100,7 @@ void CSwipeGesture::Update (bool bDown, int nX, unsigned nNowMs)
 	if (m_bDown)			// the finger lifted
 	{
 		m_bDown = false;
-		if (m_nSteps != 0)
+		if (m_nSteps != 0 || m_bSwipeOnly)
 		{
 			return;
 		}

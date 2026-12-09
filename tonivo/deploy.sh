@@ -4,6 +4,7 @@
 #   ./tonivo/deploy.sh install       after that has confirmed: make it the MiniDexed on the card
 #   ./tonivo/deploy.sh stub          update the stub itself (tried from RAM first, then installed)
 #   ./tonivo/deploy.sh file F...     write settings files (minidexed.ini, performance.ini) to the card, then restart
+#   ./tonivo/deploy.sh screen [f.png] save what the panel shows as a PNG (rebuilt from the pixels last sent)
 #   ./tonivo/deploy.sh status | reboot | rollback | log | recover
 # Address: 192.168.1.250, or TONIVO_HOST=<ip>.
 # Exit code: 0 done; 1 refused; 2 the new kernel failed (the Pi is back on the old one); 3 no answer in time.
@@ -88,5 +89,6 @@ case "$1" in
 		"$TONIVO_REPO/scripts/power.sh" cycle
 		for i in $(seq 1 40); do sleep 3; s=$(STATUS) && [ -n "$s" ] && { echo "$s"; exit 0; }; done
 		echo "no answer after the power cycle" >&2; exit 3 ;;
-	*) sed -n 2,10p "$0"; exit 1 ;;
+	screen) python -I tonivo/screenshot.py "${@:2}" --host "$HOST"; exit $? ;;
+	*) sed -n 2,11p "$0"; exit 1 ;;
 esac
