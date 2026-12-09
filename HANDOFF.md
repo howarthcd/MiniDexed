@@ -20,7 +20,7 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
   `http://192.168.1.250/` (see tonivo/README.md), `deploy.sh screen` takes screenshots. Installed 9 Dec 2026, build 18:31:46.
 - Seen 4 times: the first start straight after the stub wrote to the card (config upload, trial after a stub session, install)
   failed ("failed to start", Pi stays in the stub); `./tonivo/deploy.sh reboot` or a power cycle then worked. Cause unknown;
-  an automatic second try in the stub would hide it.
+  the stub (19:05 build) now retries once after a reset before it stays (`BootRetry`); that path has not been seen to fire yet.
 - FTP (`NetworkFTPEnabled=1`) logs in but a listing or upload resets the Pi: do not use. Voice banks go through the stub:
   `deploy.sh voices F.syx` (files are numbered from 000001 = bank 0; the stub keeps one file per number),
   `deploy.sh voices-delete N.syx`. On the card now: ROM1A to ROM4B as 000001 to 000008.

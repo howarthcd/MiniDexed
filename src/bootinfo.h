@@ -16,12 +16,14 @@ enum TBootState
 	BootArmed	= 0x41524D44,	// a kernel has just been chain-booted and is guarded by the watchdog
 	BootRunning	= 0x52554E4E,	// ... it has started; still set at the next stub start = it failed
 	BootConfirmed	= 0x434F4E46,	// ... it proved itself
-	BootStay	= 0x53544159	// MiniDexed asked for the stub
+	BootStay	= 0x53544159,	// MiniDexed asked for the stub
+	BootRetry	= 0x52455452	// the stub's own: the card's MiniDexed failed to start once, one more try after a reset
 };
 
 enum TBootSource
 {
 	BootFromCard	= 1,		// SD:/minidexed.img
+	BootFromCardRetry = 3,		// ... the second try after a failed start (the app treats it as the card)
 	BootFromRam	= 2		// an uploaded image on trial
 };
 

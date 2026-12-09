@@ -61,6 +61,7 @@ void CKernel::Run (void)
 
 	const char *pReason = 0;
 	unsigned nLength = 0;
+	TBootSource StartSource = BootFromCard;
 
 	if (bTouched)
 	{
@@ -69,6 +70,10 @@ void CKernel::Run (void)
 	else if (Info.nState == BootStay)
 	{
 		pReason = "asked for";
+	}
+	else if (Info.nState == BootRetry)
+	{
+		StartSource = BootFromCardRetry;		// after the reset: start it again, and stay if that fails too
 	}
 	else if (Info.nState == BootPending)
 	{
@@ -95,6 +100,13 @@ void CKernel::Run (void)
 	else if (Info.nState == BootArmed || Info.nState == BootRunning)
 	{
 		BootLog ("minidexed.img failed to start");
+		if (Info.nSource == BootFromCard)		// the first failure: one more try, from a fresh reset
+		{
+			BootLog ("trying it once more after a reset");
+			Info.nState = BootRetry;
+			BootInfoWrite (Info);
+			reboot ();
+		}
 		pReason = "MiniDexed on the card failed to start";
 	}
 
@@ -103,7 +115,7 @@ void CKernel::Run (void)
 		u8 *pImage = LoadFile ("SD:/minidexed.img", &nLength);
 		if (pImage != 0)
 		{
-			Start (pImage, nLength, BootFromCard);
+			Start (pImage, nLength, StartSource);
 			return;
 		}
 		pReason = "no MiniDexed on the card";
