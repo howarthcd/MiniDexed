@@ -18,8 +18,13 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
   (`deploy.sh recover`, Tapo plug); not reproduced. Watch for it.
 - Touch zones: bottom strip (from y = 256) swipes only; tap / double tap / hold work above it. Web page at
   `http://192.168.1.250/` (see tonivo/README.md), `deploy.sh screen` takes screenshots. Installed 9 Dec 2026, build 18:31:46.
-- Twice a start failed right after switching from a running MiniDexed into the stub (uploaded trial, config upload);
-  a retry or power cycle worked. Cause unknown.
+- Seen 4 times: the first start straight after the stub wrote to the card (config upload, trial after a stub session, install)
+  failed ("failed to start", Pi stays in the stub); `./tonivo/deploy.sh reboot` or a power cycle then worked. Cause unknown;
+  an automatic second try in the stub would hide it.
+- FTP (`NetworkFTPEnabled=1`) logs in but a listing or upload resets the Pi: do not use. Voice banks go through the stub:
+  `deploy.sh voices F.syx` (files are numbered from 000001 = bank 0; the stub keeps one file per number),
+  `deploy.sh voices-delete N.syx`. On the card now: ROM1A to ROM4B as 000001 to 000008.
+- Testing: `/api/tap?x=&y=&dx=&ms=` injects a touch (tap, hold: ms=700, swipe: dx) and `deploy.sh screen` shows the result.
 - Not yet checked: WiFi password-less update from a cold start, long-run audio stability.
 
 ## Check first on hardware
