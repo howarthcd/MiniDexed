@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <circle/string.h>
 #include <circle/util.h>
+#include <circle/cputhrottle.h>
 #include "../minidexed.h"
 #include "../sysexfileloader.h"
 #include <fatfs/ff.h>
@@ -34,7 +35,7 @@ const $=i=>document.getElementById(i),q=async u=>(await fetch(u)).json(),msg=t=>
 const cl=v=>v>16?'off':v==16?'omni':'ch '+(v+1);
 const opt=(a,s)=>a.map(([v,t])=>`<option value=${v}${v==s?' selected':''}>${t}</option>`).join('');
 const chs=[[17,'off'],[16,'omni']].concat([...Array(16).keys()].map(i=>[i,'ch '+(i+1)]));
-async function ld(){S=await q('/api/state');$('st').textContent=S.status;
+async function ld(){S=await q('/api/state');$('st').textContent=`${S.status} | ${S.temp} °C, ${S.mhz} MHz, late sound refills: ${S.late}`;
 $('tg').innerHTML=S.tg.map((t,i)=>`<div class=r><b>TG${i+1}</b> <select onchange=st(${i},'ch',this.value)>${opt(chs,t.ch)}</select> vol <input type=range min=0 max=127 value=${t.vol} onchange=st(${i},'vol',this.value)> <a href=# onclick="pick(${i});return false">${t.bn} / ${t.vn}</a></div>`).join('');
 $('cf').innerHTML=`voice swipe px <input type=number id=sw value=${S.cf.swipe}> hold to repeat ms <input type=number id=lg value=${S.cf.long}><span hidden><input id=rp value=${S.cf.repeat}><input id=db value=${S.cf.dbl}></span> orientation <select id=or onchange=ori()>${opt([[0,'Landscape'],[1,'Landscape, upside down'],[2,'Portrait'],[3,'Portrait, upside down']],S.cf.port*2+S.cf.rot)}</select> long lists <select id=ls onchange=lst()>${opt([[0,'Up / down buttons'],[1,'Swipe']],S.cf.list)}</select>`;
 const p=await q('/api/perfs');$('pf').innerHTML=opt(p.p.map((n,i)=>[i,n]),p.cur)}
@@ -236,6 +237,12 @@ static boolean ApiContent (const char *pPath, const char *pParams, u8 *pBuffer, 
 		CSysExFileLoader *pLoader = s_pSynth->GetSysExFileLoader ();
 		R.Add ("{\"status\":");
 		R.AddString ((const char *) Status);
+		R.Add (",\"temp\":");			// the processor: degrees C, MHz, late sound refills
+		R.Add ((int) CCPUThrottle::Get ()->GetTemperature ());
+		R.Add (",\"mhz\":");
+		R.Add ((int) (CCPUThrottle::Get ()->GetClockRate () / 1000000));
+		R.Add (",\"late\":");
+		R.Add ((int) s_pSynth->GetQueueEmptyCount ());
 		R.Add (",\"tg\":[");
 		for (unsigned i = 0; i < s_pSynth->GetToneGenerators (); i++)
 		{

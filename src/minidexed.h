@@ -245,6 +245,8 @@ public:
 	void ChangeMasterVolume (int nDelta);
 	int GetMasterVolume127() const { float32_t fVolume = nMasterVolume.load (std::memory_order_relaxed); return (int)(fVolume >= 1.0f ? 127 : (fVolume <= 0.0f ? 0 : sqrtf (fVolume) * 127.0f + 0.5f)); }
 
+	unsigned GetQueueEmptyCount (void) const { return m_nQueueEmpty; }
+
 	bool InitNetwork();
 	void UpdateNetwork();
 	// for the screen: 0 = no network configured, 1 = not connected (yet), 2 = connected
@@ -339,6 +341,7 @@ private:
 #endif
 
 	CPerformanceTimer m_GetChunkTimer;
+	volatile unsigned m_nQueueEmpty;	// times the sound queue had run empty when it was refilled
 	bool m_bProfileEnabled;
 
 	AudioEffectPlateReverb* reverb;

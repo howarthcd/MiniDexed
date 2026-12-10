@@ -60,6 +60,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 #ifdef ARM_ALLOW_MULTI_CORE
 //	m_nActiveTGsLog2 (0),
 #endif
+	m_nQueueEmpty (0),
 	m_GetChunkTimer ("GetChunk",
 			 1000000U * pConfig->GetChunkSize ()/2 / pConfig->GetSampleRate ()),
 	m_bProfileEnabled (m_pConfig->GetProfileEnabled ()),
@@ -502,7 +503,7 @@ void CMiniDexed::Run (unsigned nCore)
 			m_CoreStatus[nCore] = CoreStatusIdle;		// ready to be kicked
 			while (m_CoreStatus[nCore] == CoreStatusIdle)
 			{
-				// just wait
+				WaitForEvent ();	// sleep until core 1 kicks (an event sent before this is kept)
 			}
 
 			// now kicked from core 1
@@ -1321,6 +1322,11 @@ void CMiniDexed::ProcessSound (void)
 	unsigned nFrames = m_nQueueSizeFrames - m_pSoundDevice->GetQueueFramesAvail ();
 	if (nFrames >= m_nQueueSizeFrames/2)
 	{
+		if (nFrames >= m_nQueueSizeFrames)	// nothing was left to play: late
+		{
+			m_nQueueEmpty++;
+		}
+
 		// only process the minimum number of frames (== chunksize / 2)
 		// as the tg_mixer cannot process more
 		nFrames = m_nQueueSizeFrames / 2;
@@ -1338,6 +1344,8 @@ void CMiniDexed::ProcessSound (void)
 			assert (m_CoreStatus[nCore] == CoreStatusIdle);
 			m_CoreStatus[nCore] = CoreStatusBusy;
 		}
+		DataSyncBarrier ();		// the status is seen before the wake-up
+		SendEvent ();
 
 		// process the TGs assigned to core 1
 		assert (nFrames <= CConfig::MaxChunkSize);
