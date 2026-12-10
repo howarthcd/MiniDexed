@@ -22,6 +22,10 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
   (MSP4021 480 x 320, MSP2807 320 x240 via `TFTPanel`). Touch acts on what is drawn: tap a row, wide scroller column,
   - / + (hold repeats), slider, voice Prev / Next, TG badge cycles the tone generator. Table in tonivo/README.md.
   A full resend follows every screen change (repairs stray pixels). Preview tool: `python -I test/ui_preview.py <dir>`.
+- **Settings reset (10 Dec):** at the owner's request (latency suspicion: effects), `performance.ini` (repo default:
+  TG1 only, reverb and compressor on) and `minidexed.ini` (default + `tonivo-rp.override`, `TFTPortrait=1`) were
+  rewritten on the card. The Pi had also dropped off the network on 12:20:05 once (cause unknown; power cycled with
+  `deploy.sh recover`). `deploy.sh log` leaves the Pi in the silent stub: do not run it while the owner is playing.
 - **Voice banks on the card (`sysex/voice`):** ROM1A to ROM4B = 000001 to 000008, Yamaha VRC101b to VRC112b = 000009 to
   000031 (31 banks; downloaded from yamahablackboxes.com as in `getsysex.sh`; not in the repo). Files are numbered from
   1 = bank 0. Add with `deploy.sh voices F.syx`, remove with `deploy.sh voices-delete N.syx` (the stub keeps one file per number).
