@@ -8,7 +8,7 @@
 //   List: a tap on a row selects it (steps to it, then select); a swipe on the rows, however short, does nothing.
 //         Up / down buttons in the right-hand column move the selection (held: repeat). The scroller (the
 //         right-hand column): a drag moves through the list, a tap above / below the thumb pages.
-//   Value: - and + (held: repeat), the bar follows the finger, a segment is chosen by a tap; OK = select;
+//   Value: - and + (a tap: one step; held: repeat, faster the longer on a wide range), the bar follows the finger, a segment is chosen by a tap; OK = select;
 //         the alternate buttons (operator, performance bank, cursor) are press-and-step.
 //   Voice: previous / next (held: repeat), a sideways swipe on the name steps (left = next).
 // The touch panel is noisy (the first readings settle, the last ones before a lift go wild, one may jump anywhere), so:
@@ -56,6 +56,7 @@ private:
 	void CycleTG (void);
 	bool Repeats (int Kind) const;
 	void RepeatStep (void);
+	unsigned HeldStep (void) const;			// how far - / + go per repeat
 
 private:
 	THandler *m_pHandler;
@@ -78,6 +79,7 @@ private:
 	int m_SettleX[SettleSamples], m_SettleY[SettleSamples];
 	bool m_bSettled;
 	bool m_bActed;			// a stepper has stepped for this press
+	unsigned m_nRepeats;		// repeats made while held
 	unsigned m_nOutside;		// readings in a row outside
 	unsigned m_nMovedAt;		// the reading that made it moved
 	int m_xa, m_ya;			// the last accepted position (single wild jumps left out)

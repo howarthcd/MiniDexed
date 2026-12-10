@@ -20,7 +20,7 @@
 #define TOUCH_RAW_MAX		4080
 #define TOUCH_SAMPLES		5	// per axis; the median is used
 #define TOUCH_DOWN_READS	2	// good readings before the finger counts as down
-#define TOUCH_UP_READS		4	// bad readings before it counts as lifted
+#define TOUCH_UP_READS		10	// bad readings before it counts as lifted
 
 // At most this many pixels go to the panel per Update() (about 1.5 ms at 32 MHz with the ILI9488's 3 bytes a pixel).
 #define SEND_PIXELS		2048
@@ -820,8 +820,9 @@ void CTFTTouchDevice::PollTouch (void)
 	m_nGood = 0;
 	if (m_bPressed)
 	{
-		// The pen line going high is a lift (it counts double: two readings, 16 ms, so two quick taps stay two);
-		// a reading too weak while the pen line is still low is often just a moment of less pressure.
+		// The pen line going high is a lift (it counts double: five readings, 40 ms), but a shorter break is the
+		// resistive panel losing contact, which must not make one press two. A reading too weak while the pen line
+		// is still low is often just a moment of less pressure.
 		m_nBad += bPen ? 1 : 2;
 		if (m_nBad < TOUCH_UP_READS)
 		{

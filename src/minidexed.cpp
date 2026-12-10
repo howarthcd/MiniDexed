@@ -1887,7 +1887,7 @@ void CMiniDexed::ChangeMasterVolume (int nDelta)
     float32_t fOld = nMasterVolume.load (std::memory_order_relaxed);
     for (;;)
     {
-        int nOld = (int)(fOld >= 1.0f ? 127 : (fOld <= 0.0f ? 0 : sqrtf (fOld) * 127.0f));
+        int nOld = (int)(fOld >= 1.0f ? 127 : (fOld <= 0.0f ? 0 : sqrtf (fOld) * 127.0f + 0.5f));	// rounded: a step of 1 must stick
         int nNew = constrain (nOld + nDelta, 0, 127);
         float32_t fNew = powf ((float32_t) nNew / 127.0f, 2.0f);
 

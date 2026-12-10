@@ -237,8 +237,8 @@ const CUIMenu::TParameter CUIMenu::s_TGParameter[CMiniDexed::TGParameterUnknown]
 	{0, 0, 0},											// TGParameterVoiceBankMSB (not used in menus)
 	{0, 0, 0},											// TGParameterVoiceBankLSB (not used in menus)
 	{0,	CSysExFileLoader::VoicesPerBank-1,	1},			// TGParameterProgram
-	{0,	127,					8, ToVolume},		// TGParameterVolume
-	{0,	127,					8, ToPan},		// TGParameterPan
+	{0,	127,					1, ToVolume},		// TGParameterVolume
+	{0,	127,					1, ToPan},		// TGParameterPan
 	{-99,	99,					1},			// TGParameterMasterTune
 	{0,	99,					1},			// TGParameterCutoff
 	{0,	99,					1},			// TGParameterResonance
@@ -2070,7 +2070,7 @@ void CUIMenu::EditTGParameterModulation (CUIMenu *pUIMenu, TMenuEvent Event)
 
 void CUIMenu::EditMasterVolume(CUIMenu *pUIMenu, TMenuEvent Event)
 {
-    TParameter rParam = {0, 127, 8, ToVolume};
+    TParameter rParam = {0, 127, 1, ToVolume};
     int nValue = pUIMenu->m_pMiniDexed->GetMasterVolume127();
     switch (Event)
     {

@@ -316,6 +316,20 @@ static void Run (unsigned w, unsigned h)
 	Touch (T, pMinus->x + 10, pMinus->y + 10, pMinus->x + 10, pMinus->y + 10, 0, 1000);	// 450 ms, then every 110 ms
 	Check (N ("minus held"), s_Log.size () >= 5 && s_Log.size () <= 7 && s_Log.find ('U') == std::string::npos, s_Log);
 
+	// held longer, - / + go faster on a wide range (and by one on a narrow one)
+	Value (0, 127, 0);
+	Draw (T);
+	pPlus = Find (ZonePlus);
+	{
+		TUIZone Plus = *pPlus;
+		Touch (T, Plus.x + 10, Plus.y + 10, Plus.x + 10, Plus.y + 10, 0, 3500);
+		Check (N ("held faster"), s_Screen.nPos > 50 && s_Screen.nPos <= 127, std::to_string (s_Screen.nPos));
+		Value (0, 12, 0);
+		Draw (T);
+		Touch (T, Plus.x + 10, Plus.y + 10, Plus.x + 10, Plus.y + 10, 0, 1500);
+		Check (N ("held narrow"), s_Screen.nPos >= 8 && s_Screen.nPos <= 11, std::to_string (s_Screen.nPos));
+	}
+
 	Value (0, 127, 64);
 	Draw (T);
 	const TUILayout &L = Render.GetLayout ();

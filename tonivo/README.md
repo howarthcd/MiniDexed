@@ -32,8 +32,9 @@ Touch works on what is drawn (`src/touchui.*`; the renderer lists each control's
 the control is chosen from the median of the first three readings, a touch counts as moved only after three readings in
 a row outside, a move in the last two readings before the lift is ignored, and a single reading that jumps far is
 dropped. Buttons act when the finger lifts while still on them; the steppers (- / +, Prev / Next, `< OP >`) act as
-soon as the press settles (about 24 ms) and repeat when held. A pen-up reading counts double, so a lift of 16 ms
-separates two quick taps. The control where a touch settles keeps it to the end: a swipe on a row is no tap, even a
+soon as the press settles (about 24 ms) and repeat when held (`LongPressTimeout`, 700 ms here); a held - / + on a
+wide range goes by 1, then 2, then 5. A lift counts after 40 ms, so a momentary loss of contact does not make one
+press two. The control where a touch settles keeps it to the end: a swipe on a row is no tap, even a
 short one that ends inside the row (a drag on the rows does nothing), and the bar keeps following the finger wherever it goes, without
 touching anything else. Rows end a gutter before the buttons' column (`TFTListSwipe=1`, or "long lists" on
 the web page, brings back the swipe scroller, a third of the short side wide); no two controls overlap and the header's

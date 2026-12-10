@@ -19,7 +19,7 @@ CTouchUI::CTouchUI (THandler *pHandler, void *pParam)
 	m_x0 (0), m_y0 (0), m_x (0), m_y (0),
 	m_nDownMs (0), m_nNextRepeat (0),
 	m_bMoved (false), m_bRepeating (false), m_bThumb (false),
-	m_nSamples (0), m_bSettled (false), m_bActed (false), m_nOutside (0), m_nMovedAt (0),
+	m_nSamples (0), m_bSettled (false), m_bActed (false), m_nRepeats (0), m_nOutside (0), m_nMovedAt (0),
 	m_xa (0), m_ya (0), m_bCandidate (false), m_xc (0), m_yc (0),
 	m_nDragDone (0),
 	m_nThumbGrab (0),
@@ -92,9 +92,9 @@ void CTouchUI::RepeatStep (void)
 	switch (m_Zone.Kind)
 	{
 	case ZoneMinus:
-	case ZonePrev:		Emit (CSwipeGesture::EventStepDown);		break;
+	case ZonePrev:		Emit (CSwipeGesture::EventStepDown, HeldStep ());	break;
 	case ZonePlus:
-	case ZoneNext:		Emit (CSwipeGesture::EventStepUp);		break;
+	case ZoneNext:		Emit (CSwipeGesture::EventStepUp, HeldStep ());	break;
 	case ZoneAltDown:	Emit (CSwipeGesture::EventPressAndStepDown);	break;
 	case ZoneAltUp:		Emit (CSwipeGesture::EventPressAndStepUp);	break;
 	case ZoneListUp:					// toward the top of the list, and
@@ -106,6 +106,17 @@ void CTouchUI::RepeatStep (void)
 		break;
 	default:		break;
 	}
+}
+
+// 1 for a tap and the first repeats; then 2, then 5, for a - / + on a range wide enough to need it.
+unsigned CTouchUI::HeldStep (void) const
+{
+	if (   (m_Zone.Kind != ZoneMinus && m_Zone.Kind != ZonePlus) || m_pScreen == 0 || !m_pScreen->bRange
+	    || m_pScreen->nMax - m_pScreen->nMin < 30)
+	{
+		return 1;
+	}
+	return m_nRepeats < 8 ? 1 : m_nRepeats < 20 ? 2 : 5;
 }
 
 // Steps the list's selection toward nItem (no wrap-around: the main menu would wrap).
@@ -336,6 +347,7 @@ void CTouchUI::Update (bool bDown, int x, int y, unsigned nMs)
 		m_nDownMs = nMs;
 		m_bMoved = m_bRepeating = m_bThumb = m_bActed = m_bSettled = m_bCandidate = false;
 		m_nDragDone = 0;
+		m_nRepeats = 0;
 		m_nSamples = 0;
 		m_nOutside = 0;
 		m_nMovedAt = 0;
@@ -465,6 +477,7 @@ void CTouchUI::Update (bool bDown, int x, int y, unsigned nMs)
 			}
 			if (m_bRepeating && (int) (nMs - m_nNextRepeat) >= 0)
 			{
+				m_nRepeats++;
 				RepeatStep ();
 				m_nNextRepeat = nMs + m_nRepeatMs;
 			}
