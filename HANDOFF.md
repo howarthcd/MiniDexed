@@ -11,7 +11,7 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
 - Bring over relevant Circle patches; document as you go; this handoff in the project root; push to `development`.
 
 ## State: running on the Pi (10 Dec 2026)
-- **Installed on the card:** MiniDexed build 10 Dec 2026 11:57:40. Previous build (9 Dec, `f62e830`) kept as
+- **Installed on the card:** MiniDexed build 10 Dec 2026 12:02:45 (commit `4e1bc06`). Previous build (10 Dec 11:57, narrow column) kept as
   `minidexed.bak` on the card (`./tonivo/deploy.sh rollback`). The stub on the Pi is the 9 Dec 19:05 build; the stub
   *source* has since changed for the new display code but is **not deployed** (`./tonivo/deploy.sh stub` when wanted).
 - **Settings on the card:** `TFTPortrait=1` (portrait 320 x 480; the web page at `http://192.168.1.250/` has an Orientation
