@@ -11,7 +11,7 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
 - Bring over relevant Circle patches; document as you go; this handoff in the project root; push to `development`.
 
 ## State: running on the Pi (10 Dec 2026)
-- **Installed on the card:** MiniDexed build 10 Dec 2026 12:30:55 (idle sound cores sleep). Previous build (10 Dec 12:20, steps of 1) kept as
+- **Installed on the card:** MiniDexed build 10 Dec 2026 12:20:05 (steps of 1; **rolled back** from the sleeping-cores build 12:30:55, see Heat). The other build may be kept as
   `minidexed.bak` on the card (`./tonivo/deploy.sh rollback`). The stub on the Pi is the 9 Dec 19:05 build; the stub
   *source* has since changed for the new display code but is **not deployed** (`./tonivo/deploy.sh stub` when wanted).
 - **Settings on the card:** `TFTPortrait=1` (portrait 320 x 480; the web page at `http://192.168.1.250/` has an Orientation
@@ -56,8 +56,9 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
 - **Heat (10 Dec):** 600 MHz (Circle's low clock; no `fast=true`). Settled SoC temperature 56 °C with every core
   spinning; 51 °C once cores 2 and 3 sleep (WFE, woken by SEV from core 1). Also napping cores 0 and 1 on the timer's
   event stream measured 50 °C, no real gain, so it was left out. The web page and `/api/state` now show temperature,
-  MHz and late sound refills (1 at start-up is normal). The sleeping build (10 Dec 12:30:55) is **installed on
-  the card**; the owner has not yet played it to listen for clicks or dropouts.
+  MHz and late sound refills (1 at start-up is normal). **The owner reported dreadful key-to-sound latency on the
+  sleeping build (10 Dec 12:30:55)**, with the late refill count not rising. Rolled back to 12:20:05 for the owner to
+  compare. The source on `development` (`b468998`) still has the sleeping: revert it if the lag goes away.
 
 ## Check first on hardware
 - Touch accuracy and swipe direction. The built-in calibration is tonivo's 320 x 240 one stretched; if the strip is
