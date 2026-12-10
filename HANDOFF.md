@@ -22,13 +22,13 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
   (MSP4021 480 x 320, MSP2807 320 x240 via `TFTPanel`). Touch acts on what is drawn: tap a row, wide scroller column,
   - / + (hold repeats), slider, voice Prev / Next, TG badge cycles the tone generator. Table in tonivo/README.md.
   A full resend follows every screen change (repairs stray pixels). Preview tool: `python -I test/ui_preview.py <dir>`.
-- **Settings reset (10 Dec):** at the owner's request (latency suspicion: effects), `performance.ini` (repo default:
-  TG1 only, reverb and compressor on) and `minidexed.ini` (default + `tonivo-rp.override`, `TFTPortrait=1`) were
-  rewritten on the card. The Pi had also dropped off the network on 12:20:05 once (cause unknown; power cycled with
-  `deploy.sh recover`). `deploy.sh log` leaves the Pi in the silent stub: do not run it while the owner is playing.
-- **Latency, unresolved (10 Dec):** key-to-sound lag, all voices. Not cured by: rollback to 12:20, a cold power cycle,
-  default settings, or `f62e830` (9 Dec code, rebuilt, run from RAM). So the app code is unlikely. Not yet checked:
-  how the keyboard is connected (USB or network MIDI), what the DAC output feeds, power supply, constant or varying lag.
+- **"Latency" solved (10 Dec): it was TG1's pan.** The stock `performance.ini` has `Pan1=0` (hard left, for a stereo
+  pair with TG2), so with TG1 alone the dry note came from one side only and the other had just the slow, heavy reverb.
+  It sounded like key-to-sound lag on every voice and every build, and came back at each restart. Card and
+  `src/performance.ini` now have TG1 centred, no detune (TG2 to TG8 off). Reverb is still the heavy default
+  (send 99, level 99). Rewriting `minidexed.ini` that day also reset it to default + override, `TFTPortrait=1`.
+- The Pi dropped off the network once on build 12:20:05 (cause unknown; power cycled with `deploy.sh recover`).
+  `deploy.sh log` leaves the Pi in the silent stub: do not run it while the owner is playing.
 - **Voice banks on the card (`sysex/voice`):** ROM1A to ROM4B = 000001 to 000008, Yamaha VRC101b to VRC112b = 000009 to
   000031 (31 banks; downloaded from yamahablackboxes.com as in `getsysex.sh`; not in the repo). Files are numbered from
   1 = bank 0. Add with `deploy.sh voices F.syx`, remove with `deploy.sh voices-delete N.syx` (the stub keeps one file per number).
@@ -63,9 +63,8 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
 - **Heat (10 Dec):** 600 MHz (Circle's low clock; no `fast=true`). Settled SoC temperature 56 °C with every core
   spinning; 51 °C once cores 2 and 3 sleep (WFE, woken by SEV from core 1). Also napping cores 0 and 1 on the timer's
   event stream measured 50 °C, no real gain, so it was left out. The web page and `/api/state` now show temperature,
-  MHz and late sound refills (1 at start-up is normal). **The owner reported dreadful key-to-sound latency on the
-  sleeping build (10 Dec 12:30:55)**, with the late refill count not rising. Rolled back to 12:20:05 for the owner to
-  compare. The source on `development` (`b468998`) still has the sleeping: revert it if the lag goes away.
+  MHz and late sound refills (1 at start-up is normal). The sleeping build was rolled back while chasing the
+  "latency" above and is **not the cause**; the source (`b468998`) keeps it, but the card has 12:20:05 without it.
 
 ## Check first on hardware
 - Touch accuracy and swipe direction. The built-in calibration is tonivo's 320 x 240 one stretched; if the strip is
