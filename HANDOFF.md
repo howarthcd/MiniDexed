@@ -11,7 +11,7 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
 - Bring over relevant Circle patches; document as you go; this handoff in the project root; push to `development`.
 
 ## State: running on the Pi (10 Dec 2026)
-- **Installed on the card:** MiniDexed build 10 Dec 2026 12:20:05 (steps of 1; **rolled back** from the sleeping-cores build 12:30:55, see Heat). The other build may be kept as
+- **Installed on the card:** MiniDexed build 10 Dec 2026 12:30:55 (idle sound cores sleep). Previous build (12:20:05) kept as
   `minidexed.bak` on the card (`./tonivo/deploy.sh rollback`). The stub on the Pi is the 9 Dec 19:05 build; the stub
   *source* has since changed for the new display code but is **not deployed** (`./tonivo/deploy.sh stub` when wanted).
 - **Settings on the card:** `TFTPortrait=1` (portrait 320 x 480; the web page at `http://192.168.1.250/` has an Orientation
@@ -63,8 +63,8 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
 - **Heat (10 Dec):** 600 MHz (Circle's low clock; no `fast=true`). Settled SoC temperature 56 °C with every core
   spinning; 51 °C once cores 2 and 3 sleep (WFE, woken by SEV from core 1). Also napping cores 0 and 1 on the timer's
   event stream measured 50 °C, no real gain, so it was left out. The web page and `/api/state` now show temperature,
-  MHz and late sound refills (1 at start-up is normal). The sleeping build was rolled back while chasing the
-  "latency" above and is **not the cause**; the source (`b468998`) keeps it, but the card has 12:20:05 without it.
+  MHz and late sound refills (1 at start-up is normal). The sleeping build was briefly rolled back while chasing the
+  "latency" above, is **not the cause**, and is installed again.
 
 ## Check first on hardware
 - Touch accuracy and swipe direction. The built-in calibration is tonivo's 320 x 240 one stretched; if the strip is
