@@ -522,11 +522,12 @@ void CUIRender::List (const TUIScreen &rScreen, const TUIStatus &rStatus, const 
 	nFirst = nFirst > (int) rScreen.nItems - nRows ? (int) rScreen.nItems - nRows : nFirst;
 	nFirst = nFirst < 0 ? 0 : nFirst;
 
-	// with touch, the scroller is the whole right-hand column (56 px, 48 on the small panel), and the rows end a gutter
-	// before it, so a finger going for one never hits the other
+	// with touch, the scroller (swipe up and down) is a column at the right a third of the short side wide (107 px, 80 on
+	// the small panel; the same in either orientation), and the rows end a gutter before it, so a finger going for one
+	// never hits the other
 	bool bScroll = nRows < (int) rScreen.nItems;
 	int nPad = S (10);
-	int wScroller = bScroll ? (m_bTouch ? (m_bSmall ? 48 : 56) : S (16)) : 0;
+	int wScroller = bScroll ? (m_bTouch ? S (107) : S (16)) : 0;
 	int nGutter = bScroll && m_bTouch ? S (8) : 0;
 	int x = rArea.x + nPad;
 	int w = bScroll ? rArea.x + rArea.w - wScroller - nGutter - x : rArea.w - 2 * nPad;
@@ -551,13 +552,14 @@ void CUIRender::List (const TUIScreen &rScreen, const TUIStatus &rStatus, const 
 			RoundRect (x + S (6), y + S (12), S (4), nRowH - S (24), S (2), Rgb (COL_ACCENT));
 		}
 		const TUIFont *pFont = bSel ? pSel : pItem;
-		int xRight = x + w - S (14);
+		int xRight = x + w - S (8);
 		if (rScreen.bSubmenu[n])
 		{
 			Chevron (xRight - S (4), y + nRowH / 2, S (12), true, S (2) * 0.9f + 0.5f, Rgb (bSel || bPressed ? COL_TEXT2 : COL_DIM));
-			xRight -= S (20);
+			xRight -= S (16);
 		}
-		Text (x + S (22), y + (nRowH + pFont->Ascent) / 2, rScreen.Items[n], pFont,
+		pFont = FitFont (rScreen.Items[n], bSel ? SEMIBOLD : MEDIUM, pFont->Size, 14, xRight - x - S (18));
+		Text (x + S (18), y + (nRowH + pFont->Ascent) / 2, rScreen.Items[n], pFont,
 		      Rgb (bSel || bPressed ? COL_TEXT : COL_TEXT2), 0, xRight);
 		if (m_bTouch)
 		{
@@ -577,6 +579,12 @@ void CUIRender::List (const TUIScreen &rScreen, const TUIStatus &rStatus, const 
 		int wBar = m_bTouch ? (m_bSmall ? 20 : 24) : S (6);	// with touch: a wide track with a chunky thumb in it
 		int wThumb = m_bTouch ? (m_bSmall ? 10 : 12) + (bDrag ? 4 : 0) : S (8);
 		int cx = xZone + wScroller / 2;
+		if (m_bTouch)				// the whole swipe area is shaded
+		{
+			int wArea = wScroller - S (6);
+			RoundRect (xZone, yTop + S (2), wArea, nRows * nRowH - S (4), S (10), Rgb (COL_HEADER));
+			cx = xZone + wArea / 2;
+		}
 		RoundRect (cx - wBar / 2, yBar, wBar, nTrack, wBar / 2, Rgb (COL_TRACK));
 		if (m_bTouch)
 		{

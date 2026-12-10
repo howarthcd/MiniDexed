@@ -251,8 +251,8 @@ static void Run (unsigned w, unsigned h)
 		Check (N ("page up"), s_Screen.nSelected == (unsigned) (29 - nPage));
 
 		// the column is wide; a touch at its left edge, beside a row, pages and never selects the row
-		int nWant = 56;
-		if (h < 300 || w < 300) nWant = 48;
+		int nWant = 107;
+		if (h < 300 || w < 300) nWant = 80;
 		Check (N ("scroller width"), pScroll->w >= nWant && pScroll->h >= 3 * nTouch, std::to_string (pScroll->w));
 		List (30, 0);
 		Draw (T);

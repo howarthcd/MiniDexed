@@ -44,7 +44,7 @@ buttons are at least 24 px apart (20 on the 240 panel); the PC test checks both 
 | Home button (after a 28 px dead gap, 20 on 240) | Tap | main menu | double click |
 | TG badge (teal = can change) | Tap | next tone generator (wraps) | press and turn / back, turn, click |
 | List row | Tap | select that item (steps to it, then click) | turn, click |
-| Scroller (the list's right-hand column, 56 px; 48 on 240) | Drag anywhere in it / tap above or below the thumb | jump through the list / a page up or down | turn |
+| Scroller (the shaded right-hand third of the short side: 107 px; 80 on 240) | Drag anywhere in it / tap above or below the thumb | jump through the list / a page up or down | turn |
 | - / + buttons | Tap / hold | one step / repeat (after `LongPressTimeout`) | turn |
 | Bar | Touch or drag | the value under the finger (a few steps per poll) | turn |
 | Choices (segments) | Tap | that choice | turn |

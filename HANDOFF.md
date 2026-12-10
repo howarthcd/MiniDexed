@@ -43,9 +43,9 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
   Gesture and touch tests: `g++ -Isrc test/swipegesture_test.cpp src/swipegesture.cpp` and `test/touchui_test.cpp`.
 
 - **Accidental TG selection (owner's report, 10 Dec):** a short swipe inside a row counted as a tap; now any movement
-  beyond 1.5 x the slop cancels it. The owner asked to try this **before** widening the swipe (scroller) column
-  (56 px of 320). If it still happens, widen the column (about 112 px was the idea).
-- **Not yet confirmed by the owner:** the short-swipe fix and the new header on the glass.
+  beyond 1.5 x the slop cancels it. That was not enough, so the swipe (scroller) column is now a third of the short
+  side (107 px of 320, the same in either orientation), as the owner asked.
+- **Not yet confirmed by the owner:** the wider swipe column and the new header on the glass.
 
 ## Check first on hardware
 - Touch accuracy and swipe direction. The built-in calibration is tonivo's 320 x 240 one stretched; if the strip is
