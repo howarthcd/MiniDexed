@@ -64,7 +64,8 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
   spinning; 51 °C once cores 2 and 3 sleep (WFE, woken by SEV from core 1). Also napping cores 0 and 1 on the timer's
   event stream measured 50 °C, no real gain, so it was left out. The web page and `/api/state` now show temperature,
   MHz and late sound refills (1 at start-up is normal). The sleeping build was briefly rolled back while chasing the
-  "latency" above, is **not the cause**, and is installed again.
+  "latency" above, is **not the cause**, and is installed again. The owner
+  played it with TG1 only: fine. Not tried with TG3 to TG8 on (those render on the sleeping cores 2 and 3).
 
 ## Check first on hardware
 - Touch accuracy and swipe direction. The built-in calibration is tonivo's 320 x 240 one stretched; if the strip is
