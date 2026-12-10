@@ -192,6 +192,7 @@ void CKernel::Show (const char *pReason)
 	Settings.nPanelHeight = Settings.bILI9341 ? 240 : 320;
 	Settings.bPortrait = Properties.GetNumber ("TFTPortrait", 0) != 0;
 	Settings.bRotate180 = Properties.GetNumber ("TFTRotate180", 0) != 0;
+	Settings.bListSwipe = false;
 	Settings.nSwipePixels = 40;
 	Settings.nRepeatPixels = 80;
 	Settings.nLongPressMs = 400;

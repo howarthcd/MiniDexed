@@ -232,6 +232,37 @@ static void Run (unsigned w, unsigned h)
 	Touch (T, pRow->x + 20, y, pRow->x + 70, y, 120);
 	Check (N ("short swipe"), s_Log.empty (), s_Log);
 
+	// up and down buttons: a tap = one step, held repeats, stop at the ends (no wrap, no select)
+	List (30, 0);
+	Draw (T);
+	{
+		const TUIZone *pUp = Find (ZoneListUp), *pDown = Find (ZoneListDown);
+		pRow = Find (ZoneRow, 2);
+		Check (N ("list buttons"), pUp && pDown && !Find (ZoneScroller));
+		TUIZone Up = *pUp, Down = *pDown;
+		int nWidth = (h < 300 || w < 300) ? 48 : 64;
+		Check (N ("list button size"), Down.w >= nWidth && Up.h >= nTouch && Down.h >= nTouch
+					       && pRow->x + pRow->w + 4 <= Down.x, std::to_string (Down.w) + "x" + std::to_string (Down.h));
+		int x = Down.x + Down.w / 2, yDown = Down.y + Down.h / 2, yUp = Up.y + Up.h / 2;
+		s_Log.clear ();
+		Touch (T, x, yDown, x, yDown, 60);
+		Check (N ("list down"), s_Log == "U" && s_Screen.nSelected == 1, s_Log);
+		s_Log.clear ();
+		Touch (T, x, yUp, x, yUp, 60);
+		Check (N ("list up"), s_Log == "D" && s_Screen.nSelected == 0, s_Log);
+		s_Log.clear ();
+		Touch (T, x, yUp, x, yUp, 60);
+		Check (N ("list top"), s_Log.empty () && s_Screen.nSelected == 0, s_Log);
+		Touch (T, x, yDown, x, yDown, 0, 1000);		// 450 ms, then every 110 ms
+		Check (N ("list held"), s_Screen.nSelected >= 5 && s_Screen.nSelected <= 7
+					&& s_Log.find ('S') == std::string::npos, s_Log);
+		Touch (T, x, yDown, x, yDown, 0, 5000);
+		Check (N ("list bottom"), s_Screen.nSelected == 29, std::to_string (s_Screen.nSelected));
+	}
+
+	// the swipe scroller (not in use, but kept)
+	Render.SetListSwipe (true);
+
 	// the scroller: the thumb to the bottom = the last item; a tap above the thumb = a page up
 	List (30, 0);
 	Draw (T);
@@ -271,6 +302,8 @@ static void Run (unsigned w, unsigned h)
 		Touch (T, x, L3.nThumbY + L3.nThumbH + 20, x - 200, pScroll->y + pScroll->h + 40, 400, 200);
 		Check (N ("track drag wanders"), s_Screen.nSelected == 29 && s_Log.find ('S') == std::string::npos, s_Log);
 	}
+
+	Render.SetListSwipe (false);
 
 	// value: + tapped, - held (repeats), the bar dragged, steps never more than a few per poll
 	Value (0, 127, 100);

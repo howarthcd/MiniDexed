@@ -21,7 +21,7 @@ The backlight stays off until the first picture is drawn, and goes off at a rese
 
 A dark theme with one accent colour, drawn by `src/uirender.*` from the parts the menu describes (`CUIMenu::Describe`):
 a header (Back, a dead gap, Home at the left; clock and WiFi symbol always at the top right; breadcrumb and tone
-generator badge, which in portrait have a second line under them, so the buttons' row has room), then a list with a scroller, a value with its bar or choices and - / + buttons, the voice (bank:voice,
+generator badge, which in portrait have a second line under them, so the buttons' row has room), then a list with up and down buttons, a value with its bar or choices and - / + buttons, the voice (bank:voice,
 bank name, voice name on a grey LCD) with Prev / Next, or a message. The layout follows the screen's size: 480 x 320 or
 320 x 240, landscape or portrait. Font: Barlow Semi Condensed (SIL OFL, `tonivo/fonts`), built into `src/uifonts.*` by
 `python tonivo/make_fonts.py`. Preview on a PC (g++, Pillow): `python test/ui_preview.py [folder]` renders every layout at
@@ -34,8 +34,9 @@ a row outside, a move in the last two readings before the lift is ignored, and a
 dropped. Buttons act when the finger lifts while still on them; the steppers (- / +, Prev / Next, `< OP >`) act as
 soon as the press settles (about 24 ms) and repeat when held. A pen-up reading counts double, so a lift of 16 ms
 separates two quick taps. The control where a touch settles keeps it to the end: a swipe on a row is no tap, even a
-short one that ends inside the row (a drag on the rows does nothing), and the scroller and the bar keep following the finger wherever it goes, without
-touching anything else. Rows end a gutter before the scroller column; no two controls overlap and the header's
+short one that ends inside the row (a drag on the rows does nothing), and the bar keeps following the finger wherever it goes, without
+touching anything else. Rows end a gutter before the buttons' column (`TFTListSwipe=1`, or "long lists" on
+the web page, brings back the swipe scroller, a third of the short side wide); no two controls overlap and the header's
 buttons are at least 24 px apart (20 on the 240 panel); the PC test checks both at all four sizes. Everything becomes the encoder's events, so the menu works as before.
 
 | Where | Gesture | Does | Encoder equivalent |
@@ -44,7 +45,7 @@ buttons are at least 24 px apart (20 on the 240 panel); the PC test checks both 
 | Home button (after a 28 px dead gap, 20 on 240) | Tap | main menu | double click |
 | TG badge (teal = can change) | Tap | next tone generator (wraps) | press and turn / back, turn, click |
 | List row | Tap | select that item (steps to it, then click) | turn, click |
-| Scroller (the shaded right-hand third of the short side: 107 px; 80 on 240) | Drag anywhere in it / tap above or below the thumb | jump through the list / a page up or down | turn |
+| Up / down buttons (a long list's right-hand column, 72 px; 54 on 240) | Tap / hold | selection one up or down / repeats (stops at the ends) | turn |
 | - / + buttons | Tap / hold | one step / repeat (after `LongPressTimeout`) | turn |
 | Bar | Touch or drag | the value under the finger (a few steps per poll) | turn |
 | Choices (segments) | Tap | that choice | turn |
@@ -55,7 +56,7 @@ buttons are at least 24 px apart (20 on the 240 panel); the PC test checks both 
 
 Settings in `minidexed.ini` (`hwconfig/tonivo-rp.override` has the hardware's values): `TouchSwipePixels` (the voice
 swipe), `LongPressTimeout` (hold to repeat), `TFTRotate180`, `TFTSPIClockKHz`, `TFTPanel` (`MSP4021` = ILI9488 480 x 320,
-`MSP2807` = ILI9341 320 x 240), `TFTPortrait`. `TouchRepeatPixels` and `DoubleClickTimeout` no longer affect the touch
+`MSP2807` = ILI9341 320 x 240), `TFTPortrait`, `TFTListSwipe`. `TouchRepeatPixels` and `DoubleClickTimeout` no longer affect the touch
 screen. A touch calibration written by tonivo-rp (`TOUCH480.CAL`, or `TOUCH.CAL` for the 320 x 240 panel; the landscape
 map) is used if present; portrait and 180 degrees follow from it. `/screensize` gives the size as shown; touch tests over
 WiFi use screen pixels as shown (after the orientation):

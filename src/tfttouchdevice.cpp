@@ -195,6 +195,7 @@ boolean CTFTTouchDevice::Initialize (void)
 	{
 		return FALSE;
 	}
+	m_pRender->SetListSwipe (m_Settings.bListSwipe);
 	int nTouch = m_pRender->GetTouchSize ();		// about 9 mm
 	m_Touch.SetMetrics (nTouch / 4, (int) m_Settings.nSwipePixels > nTouch ? (int) m_Settings.nSwipePixels : nTouch,
 			    m_Settings.nLongPressMs, 110);

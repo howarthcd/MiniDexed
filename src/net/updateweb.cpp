@@ -36,7 +36,7 @@ const opt=(a,s)=>a.map(([v,t])=>`<option value=${v}${v==s?' selected':''}>${t}</
 const chs=[[17,'off'],[16,'omni']].concat([...Array(16).keys()].map(i=>[i,'ch '+(i+1)]));
 async function ld(){S=await q('/api/state');$('st').textContent=S.status;
 $('tg').innerHTML=S.tg.map((t,i)=>`<div class=r><b>TG${i+1}</b> <select onchange=st(${i},'ch',this.value)>${opt(chs,t.ch)}</select> vol <input type=range min=0 max=127 value=${t.vol} onchange=st(${i},'vol',this.value)> <a href=# onclick="pick(${i});return false">${t.bn} / ${t.vn}</a></div>`).join('');
-$('cf').innerHTML=`voice swipe px <input type=number id=sw value=${S.cf.swipe}> hold to repeat ms <input type=number id=lg value=${S.cf.long}><span hidden><input id=rp value=${S.cf.repeat}><input id=db value=${S.cf.dbl}></span> orientation <select id=or onchange=ori()>${opt([[0,'Landscape'],[1,'Landscape, upside down'],[2,'Portrait'],[3,'Portrait, upside down']],S.cf.port*2+S.cf.rot)}</select>`;
+$('cf').innerHTML=`voice swipe px <input type=number id=sw value=${S.cf.swipe}> hold to repeat ms <input type=number id=lg value=${S.cf.long}><span hidden><input id=rp value=${S.cf.repeat}><input id=db value=${S.cf.dbl}></span> orientation <select id=or onchange=ori()>${opt([[0,'Landscape'],[1,'Landscape, upside down'],[2,'Portrait'],[3,'Portrait, upside down']],S.cf.port*2+S.cf.rot)}</select> long lists <select id=ls onchange=lst()>${opt([[0,'Up / down buttons'],[1,'Swipe']],S.cf.list)}</select>`;
 const p=await q('/api/perfs');$('pf').innerHTML=opt(p.p.map((n,i)=>[i,n]),p.cur)}
 const st=(i,p,v)=>q(`/api/set?tg=${i}&p=${p}&v=${v}`).then(ld);
 async function pick(i){if(!B)B=(await q('/api/banks')).b;const t=S.tg[i];
@@ -44,7 +44,8 @@ $('pk').innerHTML=`<div class=r>TG${i+1} voice: <select id=pb>${opt(B,t.bank)}</
 $('pb').onchange=()=>pv(i,t.prog);$('pv').onchange=()=>st(i,'prog',$('pv').value).then(()=>$('pk').innerHTML='');pv(i,t.prog)}
 async function pv(i,pg){const b=$('pb').value;await st(i,'bank',b);const v=(await q('/api/voices?bank='+b)).v;$('pv').innerHTML=opt(v.map((n,k)=>[k,n]),pg)}
 function ori(){sv('Orientation saved. Restarting...',1)}
-function sv(t,r){q(`/api/ini?swipe=${$('sw').value}&repeat=${$('rp').value}&long=${$('lg').value}&dbl=${$('db').value}&rot=${$('or').value&1}&port=${$('or').value>>1}`).then(m=>{if(!m.ok)return msg('Could not write minidexed.ini');if(r)fetch('/reboot',{method:'POST',body:'confirm=1'});msg(t||'Saved. Restart to apply.')})}
+function lst(){sv('List control saved. Restarting...',1)}
+function sv(t,r){q(`/api/ini?swipe=${$('sw').value}&repeat=${$('rp').value}&long=${$('lg').value}&dbl=${$('db').value}&rot=${$('or').value&1}&port=${$('or').value>>1}&list=${$('ls').value}`).then(m=>{if(!m.ok)return msg('Could not write minidexed.ini');if(r)fetch('/reboot',{method:'POST',body:'confirm=1'});msg(t||'Saved. Restart to apply.')})}
 async function shot(){const z=await(await fetch('/screensize')).json(),W=z.w,H=z.h,n=W*8,cv=$('cv');if(!W)return;if(cv.width!=W){cv.width=W;cv.height=H}
 const c=cv.getContext('2d'),d=c.createImageData(W,16);
 for(let r=0;r<H/16;r++){for(let h=0;h<2;h++){const a=new Uint8Array(await(await fetch(`/screen?row=${r}&half=${h}`)).arrayBuffer());
@@ -265,6 +266,8 @@ static boolean ApiContent (const char *pPath, const char *pParams, u8 *pBuffer, 
 		R.Add (GetIniValue ("TFTRotate180", 0));
 		R.Add (",\"port\":");
 		R.Add (GetIniValue ("TFTPortrait", 0));
+		R.Add (",\"list\":");
+		R.Add (GetIniValue ("TFTListSwipe", 0));
 		R.Add ("}}");
 	}
 	else if (strcmp (pApi, "set") == 0)
@@ -387,15 +390,15 @@ static boolean ApiContent (const char *pPath, const char *pParams, u8 *pBuffer, 
 	}
 	else if (strcmp (pApi, "ini") == 0)
 	{
-		static const char *const Keys[] = { "TouchSwipePixels", "TouchRepeatPixels", "LongPressTimeout", "DoubleClickTimeout", "TFTRotate180", "TFTPortrait" };
-		static const char *const Names[] = { "swipe", "repeat", "long", "dbl", "rot", "port" };
-		int Values[6];
+		static const char *const Keys[] = { "TouchSwipePixels", "TouchRepeatPixels", "LongPressTimeout", "DoubleClickTimeout", "TFTRotate180", "TFTPortrait", "TFTListSwipe" };
+		static const char *const Names[] = { "swipe", "repeat", "long", "dbl", "rot", "port", "list" };
+		int Values[7];
 		boolean bOk = TRUE;
-		for (unsigned i = 0; i < 6; i++)
+		for (unsigned i = 0; i < 7; i++)
 		{
 			bOk = bOk && GetParam (pParams, Names[i], &Values[i]) && Values[i] >= 0 && Values[i] <= 100000;
 		}
-		R.Add (bOk && SetIniValues (Keys, Values, 6) ? "{\"ok\":true}" : "{\"ok\":false}");
+		R.Add (bOk && SetIniValues (Keys, Values, 7) ? "{\"ok\":true}" : "{\"ok\":false}");
 	}
 	else
 	{

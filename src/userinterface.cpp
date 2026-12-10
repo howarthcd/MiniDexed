@@ -81,6 +81,7 @@ bool CUserInterface::Initialize (void)
 			Settings.nPanelWidth = m_pConfig->GetTFTPanelWidth ();
 			Settings.nPanelHeight = m_pConfig->GetTFTPanelHeight ();
 			Settings.bPortrait = m_pConfig->GetTFTPortrait ();
+			Settings.bListSwipe = m_pConfig->GetTFTListSwipe ();
 			Settings.nSwipePixels = m_pConfig->GetTouchSwipePixels ();
 			Settings.nRepeatPixels = m_pConfig->GetTouchRepeatPixels ();
 			Settings.nLongPressMs = m_pConfig->GetLongPressTimeout ();

@@ -44,7 +44,8 @@ CUIRender::CUIRender (uint16_t *pFrame, unsigned nWidth, unsigned nHeight, bool 
 :	m_pFrame (pFrame),
 	m_nWidth ((int) nWidth),
 	m_nHeight ((int) nHeight),
-	m_bTouch (bTouch)
+	m_bTouch (bTouch),
+	m_bListSwipe (false)
 {
 	int nShort = m_nWidth < m_nHeight ? m_nWidth : m_nHeight;
 	m_bPortrait = m_nHeight > m_nWidth;
@@ -522,12 +523,12 @@ void CUIRender::List (const TUIScreen &rScreen, const TUIStatus &rStatus, const 
 	nFirst = nFirst > (int) rScreen.nItems - nRows ? (int) rScreen.nItems - nRows : nFirst;
 	nFirst = nFirst < 0 ? 0 : nFirst;
 
-	// with touch, the scroller (swipe up and down) is a column at the right a third of the short side wide (107 px, 80 on
-	// the small panel; the same in either orientation), and the rows end a gutter before it, so a finger going for one
-	// never hits the other
+	// with touch, a long list has a column at the right with up and down buttons (72 px, 54 on the small panel), or with
+	// the swipe scroller (SetListSwipe), which needs more room: a third of the short side (107 px, 80). The same in
+	// either orientation. The rows end a gutter before it, so a finger going for one never hits the other
 	bool bScroll = nRows < (int) rScreen.nItems;
 	int nPad = S (10);
-	int wScroller = bScroll ? (m_bTouch ? S (107) : S (16)) : 0;
+	int wScroller = bScroll ? (m_bTouch ? S (m_bListSwipe ? 107 : 72) : S (16)) : 0;
 	int nGutter = bScroll && m_bTouch ? S (8) : 0;
 	int x = rArea.x + nPad;
 	int w = bScroll ? rArea.x + rArea.w - wScroller - nGutter - x : rArea.w - 2 * nPad;
@@ -571,7 +572,12 @@ void CUIRender::List (const TUIScreen &rScreen, const TUIStatus &rStatus, const 
 		}
 	}
 
-	if (bScroll)				// the scroller: a track with a thumb for the rows shown
+	if (bScroll && m_bTouch && !m_bListSwipe)
+	{
+		TRect Column = { rArea.x + rArea.w - wScroller, yTop, wScroller - S (6), nRows * nRowH };
+		ListButtons (rScreen, rStatus, Column);
+	}
+	else if (bScroll)			// the scroller: a track with a thumb for the rows shown
 	{
 		int xZone = rArea.x + rArea.w - wScroller, nTrack = nRows * nRowH - S (8);
 		int yBar = yTop + S (4);
@@ -605,6 +611,27 @@ void CUIRender::List (const TUIScreen &rScreen, const TUIStatus &rStatus, const 
 			m_Layout.nTrackH = nTrack;
 			m_Layout.nThumbH = nThumb;
 		}
+	}
+}
+
+// Up and down, one above the other, filling the list's column; faint at the list's ends (no wrap-around).
+void CUIRender::ListButtons (const TUIScreen &rScreen, const TUIStatus &rStatus, const TRect &rColumn)
+{
+	int nGap = S (10), h = (rColumn.h - nGap) / 2;
+	float fThick = S (5) < 3 ? 3.0f : (float) S (5);
+	float a = S (20), b = S (11);		// the arrow: half its width and height
+	for (int i = 0; i < 2; i++)
+	{
+		bool bUp = i == 0;
+		int y = bUp ? rColumn.y + S (2) : rColumn.y + rColumn.h - h - S (2);
+		int Kind = bUp ? ZoneListUp : ZoneListDown;
+		bool bEnabled = bUp ? rScreen.nSelected > 0 : rScreen.nSelected + 1 < rScreen.nItems;
+		uint16_t c = Button (rColumn.x, y, rColumn.w, h - S (2), rStatus.Pressed (Kind), bEnabled);
+		float cx = rColumn.x + rColumn.w / 2.0f, cy = y + (h - S (2)) / 2.0f;
+		float yTip = cy + (bUp ? -b : b) / 2, yEnd = cy + (bUp ? b : -b) / 2;
+		Line (cx - a, yEnd, cx, yTip, fThick, c);
+		Line (cx, yTip, cx + a, yEnd, fThick, c);
+		m_Layout.Add (Kind, rColumn.x, y, rColumn.w, h - S (2));
 	}
 }
 

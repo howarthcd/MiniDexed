@@ -27,6 +27,9 @@ public:
 
 	void Render (const TUIScreen &rScreen, const TUIStatus &rStatus);
 
+	// a long list's right-hand column: up and down buttons (the default), or the swipe scroller
+	void SetListSwipe (bool bSwipe) { m_bListSwipe = bSwipe; }
+
 	static uint16_t Rgb (unsigned nRGB);				// 0xRRGGBB to RGB565
 
 private:
@@ -58,6 +61,7 @@ private:
 	void Value (const TUIScreen &rScreen, const TUIStatus &rStatus, const TRect &rArea);
 	void Voice (const TUIScreen &rScreen, const TUIStatus &rStatus, const TRect &rArea);
 	void Message (const TUIScreen &rScreen, const TRect &rArea);
+	void ListButtons (const TUIScreen &rScreen, const TUIStatus &rStatus, const TRect &rColumn);
 	void Bar (const TUIScreen &rScreen, const TUIStatus &rStatus, int x, int y, int w);
 	void ValueButtons (const TUIScreen &rScreen, const TUIStatus &rStatus, int y, int h);
 
@@ -68,6 +72,7 @@ private:
 	int m_nWidth, m_nHeight;
 	bool m_bPortrait;
 	bool m_bTouch;
+	bool m_bListSwipe;			// the list's column is the swipe scroller, not buttons
 	bool m_bSmall;				// the short side is under 320 px
 	int m_nScale256;			// short side / 320, times 256
 	int m_nHeaderH;

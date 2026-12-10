@@ -11,7 +11,7 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
 - Bring over relevant Circle patches; document as you go; this handoff in the project root; push to `development`.
 
 ## State: running on the Pi (10 Dec 2026)
-- **Installed on the card:** MiniDexed build 10 Dec 2026 12:02:45 (commit `4e1bc06`). Previous build (10 Dec 11:57, narrow column) kept as
+- **Installed on the card:** MiniDexed build 10 Dec 2026 12:10:19 (list up / down buttons). Previous build (10 Dec 12:02, wide swipe) kept as
   `minidexed.bak` on the card (`./tonivo/deploy.sh rollback`). The stub on the Pi is the 9 Dec 19:05 build; the stub
   *source* has since changed for the new display code but is **not deployed** (`./tonivo/deploy.sh stub` when wanted).
 - **Settings on the card:** `TFTPortrait=1` (portrait 320 x 480; the web page at `http://192.168.1.250/` has an Orientation
@@ -45,7 +45,10 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
 - **Accidental TG selection (owner's report, 10 Dec):** a short swipe inside a row counted as a tap; now any movement
   beyond 1.5 x the slop cancels it. That was not enough, so the swipe (scroller) column is now a third of the short
   side (107 px of 320, the same in either orientation), as the owner asked.
-- **Not yet confirmed by the owner:** the wider swipe column and the new header on the glass.
+- **Up / down buttons (10 Dec):** the owner found the swipe clunky; the column is now two buttons (hold repeats). The
+  swipe scroller is **kept on purpose**: `TFTListSwipe=1` or "long lists" on the web page (saves and restarts). The
+  button column is 72 px (the owner did not want it as wide as the swipe's third); the swipe's stays 107 px.
+- **Not yet confirmed by the owner:** the up / down buttons and the new header on the glass.
 
 ## Check first on hardware
 - Touch accuracy and swipe direction. The built-in calibration is tonivo's 320 x 240 one stretched; if the strip is

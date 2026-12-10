@@ -84,7 +84,7 @@ void CTouchUI::Emit (TEvent Event, unsigned nCount)
 bool CTouchUI::Repeats (int Kind) const
 {
 	return    Kind == ZoneMinus || Kind == ZonePlus || Kind == ZonePrev || Kind == ZoneNext
-	       || Kind == ZoneAltDown || Kind == ZoneAltUp;
+	       || Kind == ZoneAltDown || Kind == ZoneAltUp || Kind == ZoneListUp || Kind == ZoneListDown;
 }
 
 void CTouchUI::RepeatStep (void)
@@ -97,6 +97,13 @@ void CTouchUI::RepeatStep (void)
 	case ZoneNext:		Emit (CSwipeGesture::EventStepUp);		break;
 	case ZoneAltDown:	Emit (CSwipeGesture::EventPressAndStepDown);	break;
 	case ZoneAltUp:		Emit (CSwipeGesture::EventPressAndStepUp);	break;
+	case ZoneListUp:					// toward the top of the list, and
+	case ZoneListDown:					// toward the bottom, stopping at the ends
+		if (m_pScreen != 0)
+		{
+			StepToItem ((int) m_pScreen->nSelected + (m_Zone.Kind == ZoneListUp ? -1 : 1), 1);
+		}
+		break;
 	default:		break;
 	}
 }

@@ -108,7 +108,8 @@ enum TUIZoneKind
 	ZonePrev, ZoneNext,			// the voice: step down / up (held: repeats)
 	ZoneCarousel,				// the voice's name: a sideways swipe steps
 	ZoneOK,					// select
-	ZoneAltDown, ZoneAltUp			// press-and-step down / up (held: repeats)
+	ZoneAltDown, ZoneAltUp,			// press-and-step down / up (held: repeats)
+	ZoneListUp, ZoneListDown		// the list's buttons: the selection one up / down (held: repeats)
 };
 
 struct TUIZone

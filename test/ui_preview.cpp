@@ -240,7 +240,7 @@ int main (int argc, char **argv)
 	// each screen, and what is drawn pressed on it (as if a finger were there)
 	struct { const char *pName; TUIScreen (*pMake) (void); int nPress; int nParam; } Screens[] =
 	{
-		{ "home", Home, ZoneNone, 0 }, { "homescroll", HomeScroll, ZoneScroller, 0 },
+		{ "home", Home, ZoneNone, 0 }, { "homescroll", HomeScroll, ZoneListDown, 0 },
 		{ "tgmenu", TGMenu, ZoneRow, 4 }, { "volume", Volume, ZonePlus, 0 }, { "pan", Pan, ZoneSlider, 0 },
 		{ "lfowave", Waveform, ZoneSegment, 2 }, { "oplevel", OpLevel, ZoneAltUp, 0 }, { "voice", Voice, ZoneNext, 0 },
 		{ "voicelong", VoiceLong, ZoneCarousel, 0 }, { "boot", Boot, ZoneNone, 0 }, { "ip", Ip, ZoneNone, 0 },

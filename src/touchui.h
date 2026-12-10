@@ -5,7 +5,8 @@
 // uiscreen.h). No hardware here: test/touchui_test.cpp runs it on a PC.
 //
 //   Header: back, home; the TG badge cycles the tone generator (press-and-step, or back-step-select in its menu).
-//   List: a tap on a row selects it (steps to it, then select); a swipe on the rows, however short, does nothing. The scroller (the
+//   List: a tap on a row selects it (steps to it, then select); a swipe on the rows, however short, does nothing.
+//         Up / down buttons in the right-hand column move the selection (held: repeat). The scroller (the
 //         right-hand column): a drag moves through the list, a tap above / below the thumb pages.
 //   Value: - and + (held: repeat), the bar follows the finger, a segment is chosen by a tap; OK = select;
 //         the alternate buttons (operator, performance bank, cursor) are press-and-step.

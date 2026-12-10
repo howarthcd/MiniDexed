@@ -41,6 +41,7 @@ public:
 		unsigned nPanelHeight;
 		bool bPortrait;
 		bool bRotate180;
+		bool bListSwipe;		// a long list's column: the swipe scroller, else up / down buttons
 		unsigned nSwipePixels;		// a sideways swipe on the voice's name: pixels per step (at least the touch size)
 		unsigned nRepeatPixels;		// (not used)
 		unsigned nLongPressMs;		// a held button starts repeating

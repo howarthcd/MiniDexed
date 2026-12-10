@@ -184,6 +184,7 @@ public:
 	unsigned GetTFTPanelWidth (void) const;		// in landscape
 	unsigned GetTFTPanelHeight (void) const;
 	bool     GetTFTPortrait (void) const;
+	bool     GetTFTListSwipe (void) const;
 	const char *GetNTPServer (void) const;		// empty: no clock
 	unsigned GetClockTimeZone (void) const;		// the index in clock.cpp's zone table (as tonivo-rp's TZ.TXT)
 	unsigned GetTouchIRQPin (void) const;
@@ -352,6 +353,7 @@ private:
 	bool     m_bTFTRotate180;
 	bool     m_bTFTILI9341;
 	bool     m_bTFTPortrait;
+	bool     m_bTFTListSwipe;
 	std::string m_NTPServer;
 	unsigned m_nClockTimeZone;
 	unsigned m_nTouchIRQPin;
