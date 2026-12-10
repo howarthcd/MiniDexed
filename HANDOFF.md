@@ -26,6 +26,9 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
   TG1 only, reverb and compressor on) and `minidexed.ini` (default + `tonivo-rp.override`, `TFTPortrait=1`) were
   rewritten on the card. The Pi had also dropped off the network on 12:20:05 once (cause unknown; power cycled with
   `deploy.sh recover`). `deploy.sh log` leaves the Pi in the silent stub: do not run it while the owner is playing.
+- **Latency, unresolved (10 Dec):** key-to-sound lag, all voices. Not cured by: rollback to 12:20, a cold power cycle,
+  default settings, or `f62e830` (9 Dec code, rebuilt, run from RAM). So the app code is unlikely. Not yet checked:
+  how the keyboard is connected (USB or network MIDI), what the DAC output feeds, power supply, constant or varying lag.
 - **Voice banks on the card (`sysex/voice`):** ROM1A to ROM4B = 000001 to 000008, Yamaha VRC101b to VRC112b = 000009 to
   000031 (31 banks; downloaded from yamahablackboxes.com as in `getsysex.sh`; not in the repo). Files are numbered from
   1 = bank 0. Add with `deploy.sh voices F.syx`, remove with `deploy.sh voices-delete N.syx` (the stub keeps one file per number).
