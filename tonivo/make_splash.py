@@ -5,7 +5,7 @@ The photo is scaled to the panel's width on a black 480 x 320 picture with the t
 MiniDexed reads from the card as SPLASH.RAW (RGB565, high byte first, 307200 bytes). Send it with
 `./tonivo/deploy.sh file splash.raw`; the name on the card is SPLASH.RAW in any case. Without the file there is no splash.
 Other screen sizes (--size, as shown: 320x480 portrait, 320x240, 240x320) go in splash_WxH.raw on the card, which is
-used first; SPLASH.RAW is used only when its size matches the screen.
+used first; SPLASH.RAW is used only on a landscape screen of its size.
 Needs Pillow (pip install pillow). The picture itself is not part of this repository.
 """
 import argparse, sys

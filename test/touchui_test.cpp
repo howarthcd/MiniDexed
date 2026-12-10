@@ -67,7 +67,7 @@ static void CheckGaps (const TUILayout &L)
 		for (unsigned j = i + 1; j < L.nZones; j++)
 		{
 			const TUIZone &A = L.Zones[i], &B = L.Zones[j];
-			if (!Header (A.Kind) || !Header (B.Kind))
+			if (!Header (A.Kind) || !Header (B.Kind) || A.y >= B.y + B.h || B.y >= A.y + A.h)	// (side by side only)
 			{
 				continue;
 			}
@@ -221,6 +221,16 @@ static void Run (unsigned w, unsigned h)
 	int y = pRow->y + pRow->h / 2;
 	Touch (T, pRow->x + 20, y, pRow->x + 20, y - 3 * pRow->h - pRow->h / 2, 400);
 	Check (N ("no drag scroll"), s_Log.empty () && s_Screen.nSelected == 5, s_Log);
+
+	// a short swipe that stays inside its row selects nothing
+	List (20, 5);
+	Draw (T);
+	pRow = Find (ZoneRow, 5);
+	s_Log.clear ();
+	y = pRow->y + pRow->h - 4;
+	Touch (T, pRow->x + 20, y, pRow->x + 20, y - pRow->h + 8, 120);
+	Touch (T, pRow->x + 20, y, pRow->x + 70, y, 120);
+	Check (N ("short swipe"), s_Log.empty (), s_Log);
 
 	// the scroller: the thumb to the bottom = the last item; a tap above the thumb = a page up
 	List (30, 0);

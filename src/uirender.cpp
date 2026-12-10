@@ -53,7 +53,7 @@ CUIRender::CUIRender (uint16_t *pFrame, unsigned nWidth, unsigned nHeight, bool 
 
 	m_nTouch = S (48) > 40 ? S (48) : 40;		// about 9 mm on either panel (both have about 5.6 px a mm)
 	m_nRowH = m_bTouch ? m_nTouch : S (40);
-	m_nHeaderH = m_nRowH + (m_bTouch && m_bPortrait ? S (30) : 0);
+	m_nHeaderH = m_nRowH + (m_bTouch && m_bPortrait ? 40 : 0);	// a second line, tall enough to touch
 	m_Layout.Clear ();
 }
 
@@ -387,33 +387,35 @@ void CUIRender::Header (const TUIScreen &rScreen, const TUIStatus &rStatus)
 		xLeft = xHomeEnd + nButtonGap;
 	}
 
-	// right to left: WiFi, clock, tone generator. In portrait the WiFi symbol and clock go to the right of the breadcrumb's
-	// line, so the buttons' row has room for wide gaps.
-	int yLine2 = h + (m_nHeaderH - h + pCrumb->Ascent) / 2 - S (3);	// the second line's baseline
-	int xStatus = bTwoLines ? (int) m_nWidth - nPad : xRight;
-	int yStatus = bTwoLines ? yLine2 : yBase;
-	int yStatusMid = bTwoLines ? h + (m_nHeaderH - h) / 2 - S (2) : h / 2;
-	if (rStatus.nWifi != TUIStatus::WifiNone)
-	{
-		int nIcon = S (20);
-		Wifi (xStatus - nIcon, yStatusMid - nIcon / 2 - S (1), nIcon, rStatus.nWifi);
-		xStatus -= nIcon + S (10);
+	// The WiFi symbol and clock are always in the top right corner. The tone generator badge is beside them, or in
+	// portrait under them, at the right of the breadcrumb's line, so the buttons' row has room for wide gaps.
+	int xStatus = xRight;
+	int nIcon = S (20);
+	Wifi (xStatus - nIcon, h / 2 - nIcon / 2 - S (1), nIcon, rStatus.nWifi);
+	xStatus -= nIcon + S (10);
 
-		char Clock[8] = "--:--";
-		if (rStatus.bClock)
-		{
-			Clock[0] = (char) ('0' + rStatus.nHour / 10 % 10);
-			Clock[1] = (char) ('0' + rStatus.nHour % 10);
-			Clock[3] = (char) ('0' + rStatus.nMinute / 10 % 10);
-			Clock[4] = (char) ('0' + rStatus.nMinute % 10);
-		}
-		const TUIFont *pClock = Font (SEMIBOLD, m_bSmall ? 14 : 18);
-		int w = TextWidth ("00:00", pClock);		// fixed width, so the symbols beside it stay put
-		Text (xStatus - w + (w - TextWidth (Clock, pClock)) / 2, yStatus, Clock, pClock,
-		      Rgb (rStatus.bClock ? COL_TEXT : COL_DIM));
-		xStatus -= w + nGap;
+	char Clock[8] = "--:--";
+	if (rStatus.bClock)
+	{
+		Clock[0] = (char) ('0' + rStatus.nHour / 10 % 10);
+		Clock[1] = (char) ('0' + rStatus.nHour % 10);
+		Clock[3] = (char) ('0' + rStatus.nMinute / 10 % 10);
+		Clock[4] = (char) ('0' + rStatus.nMinute % 10);
 	}
-	if (!bTwoLines)
+	const TUIFont *pClock = Font (SEMIBOLD, m_bSmall ? 14 : 18);
+	int wClock = TextWidth ("00:00", pClock);	// fixed width, so the symbols beside it stay put
+	Text (xStatus - wClock + (wClock - TextWidth (Clock, pClock)) / 2, yBase, Clock, pClock,
+	      Rgb (rStatus.bClock ? COL_TEXT : COL_DIM));
+	xStatus -= wClock + nGap;
+
+	int yLine = 0, hLine = h;		// the badge's line
+	if (bTwoLines)
+	{
+		yLine = h;
+		hLine = m_nHeaderH - h;
+		yBase = yLine + (hLine + pCrumb->Ascent) / 2 - S (3);
+	}
+	else
 	{
 		xRight = xStatus;
 	}
@@ -426,19 +428,21 @@ void CUIRender::Header (const TUIScreen &rScreen, const TUIStatus &rStatus)
 		const TUIFont *pBadge = Font (SEMIBOLD, m_bSmall ? 12 : 14);
 		int nArrow = bCycle ? S (12) : 0;
 		int bh = S (26), bw = TextWidth (Badge, pBadge, 1) + S (20) + nArrow;
-		int by = (h - bh) / 2;
+		int by = yLine + (hLine - bh) / 2 - (bTwoLines ? S (3) : 0);
 		if (bCycle)
 		{
 			int wHit = bw + 2 * S (6) > m_nTouch ? bw + 2 * S (6) : m_nTouch;
-			int nUnder = xHomeEnd + nButtonGap - (xRight - bw / 2 - wHit / 2);	// keep clear of Home
+			int nUnder = bTwoLines ? 0 : xHomeEnd + nButtonGap - (xRight - bw / 2 - wHit / 2);	// keep clear of Home
 			if (nUnder > 0)				// (240 wide: the zone gets narrower, never under the badge)
 			{
 				wHit -= 2 * nUnder;
 				wHit = wHit < bw ? bw : wHit;
 			}
+			int xHit = xRight - bw / 2 - wHit / 2;
+			xHit = xHit + wHit > m_nWidth ? m_nWidth - wHit : xHit;
 			RoundRect (xRight - bw, by, bw, bh, bh / 2, Rgb (bPressed ? COL_HOLD : COL_ACCENT));
 			Chevron (xRight - S (13), by + bh / 2, S (9), true, S (2) * 0.8f + 0.6f, Rgb (COL_ON_ACCENT));
-			m_Layout.Add (ZoneTG, xRight - bw / 2 - wHit / 2, 0, wHit, h);
+			m_Layout.Add (ZoneTG, xHit, yLine, wHit, hLine);
 		}
 		else					// only shown: an outline
 		{
@@ -455,8 +459,6 @@ void CUIRender::Header (const TUIScreen &rScreen, const TUIStatus &rStatus)
 	if (bTwoLines)
 	{
 		xLeft = nPad;
-		xMax = xStatus - S (4);
-		yBase = yLine2;
 	}
 	const char *pSep = " " CH_RQUO " ";
 	if (rScreen.nCrumbs == 0)		// the top, or a tone generator's own menu or setting

@@ -10,23 +10,23 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
 - A **stub firmware** on the SD card, then updates over **WiFi** like tonivo, **same IP 192.168.1.250**.
 - Bring over relevant Circle patches; document as you go; this handoff in the project root; push to `development`.
 
-## State: running on the Pi (9 Dec 2026, end of session)
-- **Installed on the card:** MiniDexed build 9 Dec 2026 23:02:40 = commit `f62e830` (pushed). Previous build kept as
-  `minidexed.bak` on the card (`./tonivo/deploy.sh rollback`). The stub on the Pi is the 19:05 build; the stub *source* has
-  since changed for the new display code but is **not deployed** (deploy with `./tonivo/deploy.sh stub` when wanted).
+## State: running on the Pi (10 Dec 2026)
+- **Installed on the card:** MiniDexed build 10 Dec 2026 11:57:40. Previous build (9 Dec, `f62e830`) kept as
+  `minidexed.bak` on the card (`./tonivo/deploy.sh rollback`). The stub on the Pi is the 9 Dec 19:05 build; the stub
+  *source* has since changed for the new display code but is **not deployed** (`./tonivo/deploy.sh stub` when wanted).
 - **Settings on the card:** `TFTPortrait=1` (portrait 320 x 480; the web page at `http://192.168.1.250/` has an Orientation
   chooser that saves and restarts), TG1 only in `performance.ini` (TG2 to TG8 MIDI off).
 - **UI (src/uirender.*, uifonts.*, uiscreen.h, touchui.*):** dark DX7 colours (warm black, teal, red LED voice number, grey LCD
   voice name), Barlow Semi Condensed (OFL, `tonivo/fonts/`), header with Back and Home side by side at the left (28 px gap),
-  TG badge, WiFi and clock (NTP, `NTPServer`, `ClockTimeZone`, `TZ.TXT`). Layout is computed from panel size and orientation
+  WiFi and clock at the top right, TG badge under them in portrait (NTP, `NTPServer`, `ClockTimeZone`, `TZ.TXT`). Layout is computed from panel size and orientation
   (MSP4021 480 x 320, MSP2807 320 x240 via `TFTPanel`). Touch acts on what is drawn: tap a row, wide scroller column,
   - / + (hold repeats), slider, voice Prev / Next, TG badge cycles the tone generator. Table in tonivo/README.md.
   A full resend follows every screen change (repairs stray pixels). Preview tool: `python -I test/ui_preview.py <dir>`.
 - **Voice banks on the card (`sysex/voice`):** ROM1A to ROM4B = 000001 to 000008, Yamaha VRC101b to VRC112b = 000009 to
   000031 (31 banks; downloaded from yamahablackboxes.com as in `getsysex.sh`; not in the repo). Files are numbered from
   1 = bank 0. Add with `deploy.sh voices F.syx`, remove with `deploy.sh voices-delete N.syx` (the stub keeps one file per number).
-- **Splash:** `SPLASH.RAW` on the card is the drawn DX7 (480 x 320); it is ignored in portrait. Make a portrait one with
-  `tonivo/draw_dx7.py` + `tonivo/make_splash.py` and name it `splash_320x480.raw` (not done yet).
+- **Splash:** the card has `SPLASH.RAW` (drawn DX7, 480 x 320, landscape only) and `splash_320x480.raw` (portrait;
+  the owner has seen it and it looks fine). Make them with `tonivo/draw_dx7.py` + `tonivo/make_splash.py`.
 - **Known problems:**
   - The first start right after the stub wrote to the card sometimes fails ("failed to start", Pi stays in the stub);
     `deploy.sh reboot`, a retry or `deploy.sh recover` (Tapo plug) works. The stub now retries once by itself (`BootRetry`);
@@ -41,6 +41,11 @@ Usage, wiring, gestures and the update scheme are in [tonivo/README.md](tonivo/R
 - **Testing:** `/api/tap?x=&y=&dx=&dy=&ms=` injects a touch (ms=700 hold), `/api/touch?p=x,y,x,y,...&ms=` a path,
   `./tonivo/deploy.sh screen` takes a screenshot (what was sent, not the glass), `/api/state` shows the TGs.
   Gesture and touch tests: `g++ -Isrc test/swipegesture_test.cpp src/swipegesture.cpp` and `test/touchui_test.cpp`.
+
+- **Accidental TG selection (owner's report, 10 Dec):** a short swipe inside a row counted as a tap; now any movement
+  beyond 1.5 x the slop cancels it. The owner asked to try this **before** widening the swipe (scroller) column
+  (56 px of 320). If it still happens, widen the column (about 112 px was the idea).
+- **Not yet confirmed by the owner:** the short-swipe fix and the new header on the glass.
 
 ## Check first on hardware
 - Touch accuracy and swipe direction. The built-in calibration is tonivo's 320 x 240 one stretched; if the strip is

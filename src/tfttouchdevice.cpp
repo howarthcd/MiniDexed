@@ -321,7 +321,8 @@ void CTFTTouchDevice::Update (void)
 }
 
 // Shows the splash picture from the card, if there is one of the screen's size (as shown: splash_480x320.raw, else
-// splash.raw; RGB565, high byte first). FALSE (and nothing drawn) if there is not.
+// splash.raw; RGB565, high byte first). FALSE (and nothing drawn) if there is not. splash.raw is a landscape picture:
+// in portrait it has the same number of bytes, so only splash_WxH.raw will do there.
 boolean CTFTTouchDevice::ShowSplash (void)
 {
 	static u8 s_Raw[MaxWidth * 8 * 2];
@@ -334,7 +335,7 @@ boolean CTFTTouchDevice::ShowSplash (void)
 		f_close (&File);
 		bOpen = FALSE;
 	}
-	if (!bOpen && f_open (&File, "SD:/splash.raw", FA_READ) != FR_OK)
+	if (!bOpen && (m_nHeight > m_nWidth || f_open (&File, "SD:/splash.raw", FA_READ) != FR_OK))
 	{
 		return FALSE;
 	}

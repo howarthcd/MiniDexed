@@ -20,8 +20,8 @@ The backlight stays off until the first picture is drawn, and goes off at a rese
 ## The screen and the touch zones
 
 A dark theme with one accent colour, drawn by `src/uirender.*` from the parts the menu describes (`CUIMenu::Describe`):
-a header (Back, a dead gap, Home at the left; breadcrumb; tone generator badge, clock, WiFi symbol at the right; in
-portrait the breadcrumb, clock and WiFi symbol have a second line, so the buttons' row has room), then a list with a scroller, a value with its bar or choices and - / + buttons, the voice (bank:voice,
+a header (Back, a dead gap, Home at the left; clock and WiFi symbol always at the top right; breadcrumb and tone
+generator badge, which in portrait have a second line under them, so the buttons' row has room), then a list with a scroller, a value with its bar or choices and - / + buttons, the voice (bank:voice,
 bank name, voice name on a grey LCD) with Prev / Next, or a message. The layout follows the screen's size: 480 x 320 or
 320 x 240, landscape or portrait. Font: Barlow Semi Condensed (SIL OFL, `tonivo/fonts`), built into `src/uifonts.*` by
 `python tonivo/make_fonts.py`. Preview on a PC (g++, Pillow): `python test/ui_preview.py [folder]` renders every layout at
@@ -33,8 +33,8 @@ the control is chosen from the median of the first three readings, a touch count
 a row outside, a move in the last two readings before the lift is ignored, and a single reading that jumps far is
 dropped. Buttons act when the finger lifts while still on them; the steppers (- / +, Prev / Next, `< OP >`) act as
 soon as the press settles (about 24 ms) and repeat when held. A pen-up reading counts double, so a lift of 16 ms
-separates two quick taps. The control where a touch settles keeps it to the end: a row that is dragged is no tap (a
-drag on the rows does nothing), and the scroller and the bar keep following the finger wherever it goes, without
+separates two quick taps. The control where a touch settles keeps it to the end: a swipe on a row is no tap, even a
+short one that ends inside the row (a drag on the rows does nothing), and the scroller and the bar keep following the finger wherever it goes, without
 touching anything else. Rows end a gutter before the scroller column; no two controls overlap and the header's
 buttons are at least 24 px apart (20 on the 240 panel); the PC test checks both at all four sizes. Everything becomes the encoder's events, so the menu works as before.
 
@@ -80,7 +80,8 @@ Open `http://192.168.1.250/` (also on port 8080). No password: trusted LAN only.
 
 ## Boot splash
 
-If the card has `SPLASH.RAW` (480 x 320, RGB565, 307200 bytes) it is shown for 2.5 s at start-up; other sizes and portrait
+If the card has `SPLASH.RAW` (480 x 320, RGB565, 307200 bytes) it is shown for 2.5 s at start-up in landscape; other sizes and portrait
+(where `SPLASH.RAW` has the right number of bytes but the wrong shape, so it is never used)
 use `splash_WxH.raw` (as shown, e.g. `splash_320x480.raw`; `make_splash.py --size 320x480`). A file of the wrong size is ignored. Make it from any picture with
 `python tonivo/make_splash.py photo.jpg splash.raw --preview preview.png` (needs Pillow) and send it with
 `./tonivo/deploy.sh file splash.raw`. `python tonivo/draw_dx7.py dx7.png` draws a DX7 illustration (no photo, so no licence question) to feed to `make_splash.py`.

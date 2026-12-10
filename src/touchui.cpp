@@ -384,15 +384,16 @@ void CTouchUI::Update (bool bDown, int x, int y, unsigned nMs)
 	// than the slop); the scroller, the bar and the voice's name follow the finger even off their zone, and nothing
 	// else is ever hit on the way.
 	bool bOutside;
-	if (TapZone (m_Zone.Kind))
+	if (TapZone (m_Zone.Kind) && m_Zone.Kind != ZoneRow)
 	{
 		bOutside =    x < m_Zone.x - m_nSlop || x >= m_Zone.x + m_Zone.w + m_nSlop
 			   || y < m_Zone.y - m_nSlop || y >= m_Zone.y + m_Zone.h + m_nSlop;
 	}
-	else
+	else			// a row too: a short swipe inside it must not select it
 	{
 		int dx = x - m_x0, dy = y - m_y0;
-		bOutside = dx > m_nSlop || dx < -m_nSlop || dy > m_nSlop || dy < -m_nSlop;
+		int nSlop = m_Zone.Kind == ZoneRow ? m_nSlop * 3 / 2 : m_nSlop;
+		bOutside = dx > nSlop || dx < -nSlop || dy > nSlop || dy < -nSlop;
 	}
 	m_nOutside = bOutside ? m_nOutside + 1 : 0;
 	if (!m_bMoved && m_nOutside >= MoveSamples)
